@@ -1,6 +1,14 @@
 <?php
 
 return [
+    'forbidden' => 'You do not have permission to do this.',
+    'cannot_grant' => 'You can only give what you hold yourself.',
+    'system_role' => 'Built-in roles cannot be changed. Copy one instead.',
+    'role_in_use' => 'People still hold this role.',
+    'already_assigned' => 'This person already has this role.',
+    'name_taken' => 'A role with this name exists.',
+    'no_such_user' => 'There is no such active person.',
+    'no_such_role' => 'There is no such role.',
     'refused' => 'These details do not match.',
     'too_many' => 'Too many attempts. Try again later.',
     'bad_code' => 'That code is not right or has expired.',

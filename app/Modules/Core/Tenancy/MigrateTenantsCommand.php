@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Tenancy;
 
+use App\Modules\Core\Access\PermissionRegistry;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,9 @@ class MigrateTenantsCommand extends Command implements Isolatable
         if ($exit !== 0) {
             throw new RuntimeException('Migrations failed.');
         }
+
+        // Also when nothing migrated: permissions change without a migration.
+        app(PermissionRegistry::class)->sync();
 
         return $applied() - $before;
     }

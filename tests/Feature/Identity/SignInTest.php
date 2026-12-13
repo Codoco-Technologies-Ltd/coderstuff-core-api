@@ -165,4 +165,9 @@ class SignInTest extends IdentityTestCase
         $this->getJson('https://acme.example.test/.well-known/jwks.json')->assertOk()
             ->assertJsonPath('keys.0.kty', 'OKP')->assertJsonPath('keys.0.crv', 'Ed25519')->assertJsonMissingPath('keys.0.d');
     }
+
+    public function test_without_a_token_the_answer_is_401_even_when_json_was_not_asked_for(): void
+    {
+        $this->get($this->url('/me'))->assertUnauthorized();
+    }
 }

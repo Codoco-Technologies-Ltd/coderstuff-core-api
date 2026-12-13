@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['tenant' => ResolveTenant::class]);
+        // There is no sign-in page to send a guest to: without this a request not asking for JSON errs with 500.
+        $middleware->redirectGuestsTo(fn (): ?string => null);
         // The company is known before anyone is authenticated or any record is looked up.
         $middleware->prependToPriorityList(AuthenticatesRequests::class, ResolveTenant::class);
     })

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Provisioning;
 
+use App\Modules\Core\Access\PermissionRegistry;
 use App\Modules\Core\Tenancy\Tenancy;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -89,6 +90,8 @@ class ProvisionTenant implements ShouldQueue
         if ($exit !== 0) {
             throw new RuntimeException('Tenant migrations failed.');
         }
+
+        app(PermissionRegistry::class)->sync();
     }
 
     private function addOwner(Tenancy $tenancy): void

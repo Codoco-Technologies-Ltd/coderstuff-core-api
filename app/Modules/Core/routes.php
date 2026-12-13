@@ -1,5 +1,8 @@
 <?php
 
+use App\Modules\Core\Access\Http\AssignmentController;
+use App\Modules\Core\Access\Http\RequirePermission;
+use App\Modules\Core\Access\Http\RoleController;
 use App\Modules\Core\Http\HealthController;
 use App\Modules\Core\Identity\Http\AccountController;
 use App\Modules\Core\Identity\Http\AuthController;
@@ -43,6 +46,16 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::delete('me/sessions', [AccountController::class, 'endOtherSessions']);
             Route::delete('me/sessions/{session}', [AccountController::class, 'endSession']);
             Route::post('auth/password/change', [CredentialController::class, 'change']);
+
+            $may = fn (string $permission): string => RequirePermission::class.":{$permission}";
+            Route::get('permissions', [RoleController::class, 'permissions'])->middleware($may('core.role.view'));
+            Route::get('roles', [RoleController::class, 'index'])->middleware($may('core.role.view'));
+            Route::post('roles', [RoleController::class, 'store'])->middleware($may('core.role.create'));
+            Route::put('roles/{role}', [RoleController::class, 'update'])->middleware($may('core.role.update'));
+            Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware($may('core.role.delete'));
+            Route::get('assignments', [AssignmentController::class, 'index'])->middleware($may('core.assignment.view'));
+            Route::post('assignments', [AssignmentController::class, 'store'])->middleware($may('core.assignment.create'));
+            Route::delete('assignments/{assignment}', [AssignmentController::class, 'destroy'])->middleware($may('core.assignment.delete'));
         });
     });
 });

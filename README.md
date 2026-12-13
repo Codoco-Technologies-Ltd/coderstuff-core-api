@@ -38,6 +38,12 @@ reported and the rest continue (`coderstuff-infra`'s `deploy/deploy.sh` runs bot
 while this runs, and a failed company gets the new code with its old schema, so a migration must work with both the old
 and the new code: add first, remove in a later release.
 
+## Roles and permissions
+Design: `coderstuff-docs/design/T017-access-control.md`. Each module declares its permissions and the built-in roles that
+start with them in its own `permissions.php`; provisioning and `tenants:migrate` copy them into every company's database.
+Endpoints: `/v1/permissions`, `/v1/roles`, `/v1/assignments`. They need the permission company-wide, and nobody can give
+what they do not hold, wider or for longer. Checks on single records and lists come with the policy engine.
+
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
 default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.
