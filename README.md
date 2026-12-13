@@ -49,6 +49,17 @@ one record, `allowsChange()` an edit, `filter()` narrows a query to the same rec
 `department_id`, `branch_id`, `company_id` and what its rules read. Write what protects a record into the **allow**
 condition. The `reports`, `team`, `department`, `branch` and `company` scopes reach nothing until HR exists.
 
+**Separation of duties:** an approval imports `duties` and allows only `V.not_about_me && V.not_my_work`; the record sends
+`person_id` and `prepared_by`.
+
+**Sensitive fields:** a module names its groups (`['salary' => ['salary' => 'hide', 'bank_account' => 'mask']]`) and
+declares `{resource}.view_{group}` and `update_{group}`. `Access\Fields::mask()` strips a response, `locked()` names the
+changes to refuse. Keep those fields out of filters, sorting and exports for people who may not see them.
+
+**Delegation:** `/v1/delegations` lends permissions for at most 90 days. Only what the lender holds directly about others;
+never `core.*` or sensitive ones, never onward. What is lent works through `Policy` on records, not on company-wide
+admin endpoints, and the borrower cannot approve the lender's own requests or entries.
+
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
 default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.

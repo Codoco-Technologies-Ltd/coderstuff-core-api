@@ -23,19 +23,47 @@ class Policy
     /** @param  array<string, mixed>  $record  for a new record, what is about to be created */
     public function allows(SignedIn $user, string $permission, array $record, string $id = 'new'): bool
     {
+        return $this->allowed($user, $permission, [$id => $record]) !== [];
+    }
+
+    /**
+     * Which of these records the person may do this to, asked in one go.
+     *
+     * @param  array<array<string, mixed>>  $records  id => record
+     * @return list<string> the allowed ids
+     */
+    public function allowed(SignedIn $user, string $permission, array $records): array
+    {
         [$kind, $action] = $this->split($permission);
-        $principal = $this->principal($user, $permission, $action);
+        $principal = $records === [] ? null : $this->principal($user, $permission, $action);
 
         if ($principal === null) {
-            return false;
+            return [];
         }
 
-        $answer = $this->ask('check/resources', ['principal' => $principal, 'resources' => [[
-            'actions' => [$action],
-            'resource' => ['kind' => $kind, 'id' => $id, 'attr' => (object) array_filter($record, fn (mixed $value): bool => $value !== null)],
-        ]]]);
+        $allowed = [];
 
-        return data_get($answer, 'results.0.actions.'.$action) === 'EFFECT_ALLOW';
+        // Cerbos takes 50 resources in one request.
+        foreach (array_chunk($records, 50, true) as $chunk) {
+            $resources = [];
+
+            foreach ($chunk as $id => $record) {
+                $resources[] = ['actions' => [$action], 'resource' => [
+                    'kind' => $kind, 'id' => (string) $id, 'attr' => (object) array_filter($record, fn (mixed $value): bool => $value !== null),
+                ]];
+            }
+
+            /** @var list<array{resource: array{id: string}, actions: array<string, string>}> $results */
+            $results = $this->ask('check/resources', ['principal' => $principal, 'resources' => $resources])['results'] ?? [];
+
+            foreach ($results as $result) {
+                if (($result['actions'][$action] ?? null) === 'EFFECT_ALLOW') {
+                    $allowed[] = $result['resource']['id'];
+                }
+            }
+        }
+
+        return $allowed;
     }
 
     /**
@@ -92,10 +120,15 @@ class Policy
         }
 
         $all = false;
+        // The person and whoever they act for: nobody approves what is theirs, or their lender's.
+        $own = [$userId];
         $reach = ['person_ids' => [], 'department_ids' => [], 'branch_ids' => [], 'company_ids' => []];
 
         foreach ($this->grants->of($user)[$permission] ?? [] as $grant) {
             $scope = $grant['scope'];
+            // A lent permission reaches what it reaches for the lender.
+            $holder = $grant['for'] ?? $userId;
+            $own[] = $holder;
 
             // Named units stand in for the person's own at department level and wider, whichever level it is.
             if ($grant['units'] !== [] && in_array($scope, ['department', 'branch', 'company', 'tenant'], true)) {
@@ -109,7 +142,7 @@ class Policy
                 $reach['person_ids'][] = $userId;
             } else {
                 /** @var 'reports'|'team'|'department'|'branch'|'company' $scope */
-                $reach = array_merge_recursive($reach, $this->organisation->reach($scope, $userId));
+                $reach = array_merge_recursive($reach, $this->organisation->reach($scope, $holder));
             }
         }
 
@@ -118,8 +151,8 @@ class Policy
             'roles' => ['member'],
             'attr' => [
                 'action' => $action,
-                // Employee ids and delegators join these later.
-                'own_ids' => [$userId],
+                // Employee ids join these with HR.
+                'own_ids' => array_values(array_unique($own)),
                 'reach' => ['all' => $all, ...array_map(fn (array $ids): array => array_values(array_unique($ids)), $reach)],
             ],
         ];

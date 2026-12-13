@@ -50,8 +50,8 @@ class AccessTest extends TestCase
 
     public function test_every_built_in_role_against_every_action(): void
     {
-        $all = ['role.view', 'role.create', 'role.update', 'role.delete', 'assignment.view', 'assignment.create', 'assignment.delete'];
-        $reads = ['role.view', 'assignment.view'];
+        $all = ['role.view', 'role.create', 'role.update', 'role.delete', 'assignment.view', 'assignment.create', 'assignment.delete', 'delegation.view', 'delegation.delete'];
+        $reads = ['role.view', 'assignment.view', 'delegation.view'];
         $expected = [
             'owner' => $all, 'admin' => $all, 'auditor' => $reads,
             'hr' => [], 'payroll' => [], 'accountant' => [], 'manager' => [], 'employee' => [],
@@ -71,6 +71,8 @@ class AccessTest extends TestCase
                 'assignment.view' => ['GET', '/assignments', []],
                 'assignment.create' => ['POST', '/assignments', ['user_id' => $target, 'role_id' => $empty]],
                 'assignment.delete' => ['DELETE', "/assignments/{$assignment}", []],
+                'delegation.view' => ['GET', '/delegations?all=1', []],
+                'delegation.delete' => ['DELETE', '/delegations/'.$this->lent($this->member()['user'], $target), []],
             ];
 
             foreach ($requests as $action => [$method, $path, $data]) {
@@ -207,6 +209,48 @@ class AccessTest extends TestCase
         $this->as($owner, 'DELETE', "/roles/{$theirs}")->assertNotFound();
         $this->as($owner, 'POST', '/assignments', ['user_id' => $this->member()['user'], 'role_id' => $theirs])
             ->assertUnprocessable()->assertJsonValidationErrors('role_id');
+    }
+
+    public function test_people_lend_what_they_hold_for_a_while(): void
+    {
+        $manager = $this->member('manager');
+        $deputy = $this->member();
+        $loan = fn (array $change = []): array => [
+            'to_user_id' => $deputy['user'], 'permissions' => ['hrm.employee.view'], 'ends_at' => now()->addWeek()->toIso8601String(), 'reason' => 'Leave', ...$change,
+        ];
+        $refused = [
+            'not held' => ['permissions' => ['core.role.view']],
+            'not defined' => ['permissions' => ['no.such.thing']],
+            'nothing' => ['permissions' => []],
+            'to myself' => ['to_user_id' => $manager['user']],
+            'too long' => ['ends_at' => now()->addDays(91)->toIso8601String()],
+            'already over' => ['ends_at' => now()->subDay()->toIso8601String()],
+            'no reason' => ['reason' => ''],
+        ];
+
+        foreach ($refused as $why => $change) {
+            $status = $this->as($manager['token'], 'POST', '/delegations', $loan($change))->status();
+            $this->assertContains($status, [403, 422], "{$why}: {$status}");
+        }
+        // Holding a sensitive permission is no right to lend it.
+        $payroll = $this->member('payroll')['token'];
+        $this->as($payroll, 'POST', '/delegations', $loan(['permissions' => ['hrm.employee.view_salary']]))->assertForbidden();
+
+        $id = $this->as($manager['token'], 'POST', '/delegations', $loan())->assertCreated()->json('id');
+        $this->assertCount(1, $this->as($deputy['token'], 'GET', '/delegations')->assertOk()->json('data'));
+        $this->assertCount(0, $this->as($payroll, 'GET', '/delegations')->assertOk()->json('data'));
+        $this->as($payroll, 'DELETE', "/delegations/{$id}")->assertForbidden();
+        $this->as($manager['token'], 'DELETE', "/delegations/{$id}")->assertNoContent();
+        $this->assertNotNull($this->in(fn () => DB::table('core.delegations')->where('id', $id)->value('revoked_at')));
+        $this->assertContains('delegation.revoked', $this->in(fn () => DB::table('core.audit_log')->pluck('action')->all()));
+    }
+
+    private function lent(string $from, string $to): string
+    {
+        return (string) $this->in(fn () => DB::table('core.delegations')->insertGetId([
+            'from_user_id' => $from, 'to_user_id' => $to, 'permissions' => '["hrm.employee.view"]',
+            'starts_at' => now(), 'ends_at' => now()->addDay(), 'reason' => 'x',
+        ]));
     }
 
     public function test_a_permission_that_no_longer_exists_leaves_every_role_on_deploy(): void

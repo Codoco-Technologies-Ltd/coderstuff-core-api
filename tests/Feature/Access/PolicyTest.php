@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Access;
 
+use App\Modules\Core\Access\Fields;
+use App\Modules\Core\Access\Grants;
 use App\Modules\Core\Access\Organisation;
 use App\Modules\Core\Access\Policy;
 use App\Modules\Core\Access\QueryPlan;
@@ -34,9 +36,11 @@ class PolicyTest extends TestCase
 
     private const COMPANY = '0190a000-0000-7000-8000-0000000000c1';
 
+    private const PAY = ['salary' => ['salary' => 'hide', 'bank_account' => 'mask']];
+
     private const COLUMNS = [
         'person_id' => 'person_id', 'department_id' => 'department_id', 'branch_id' => 'branch_id',
-        'company_id' => 'company_id', 'status' => 'status', 'amount' => 'amount', 'locked' => 'locked',
+        'company_id' => 'company_id', 'status' => 'status', 'amount' => 'amount', 'locked' => 'locked', 'prepared_by' => 'prepared_by',
     ];
 
     private const THINGS = [
@@ -131,6 +135,13 @@ class PolicyTest extends TestCase
         $owner = DB::table('core.users')->where('name', 'Owner')->value('account_id');
         $seen['owner'] = $this->assertListsAgree(new SignedIn($owner, (string) Str::uuid(), true), 'owner');
 
+        // Lent by someone else, who holds it through a role of their own.
+        $this->hold([]);
+        $giver = $this->giver(['hrm.leave_request.view' => 'branch', 'hrm.leave_request.approve' => 'tenant', 'test.thing.view' => 'reports']);
+        $this->lend($giver, ['hrm.leave_request.view', 'hrm.leave_request.approve', 'test.thing.view']);
+        $seen['lent'] = $this->assertListsAgree($this->me, 'lent');
+        $this->assertGreaterThan(0, $seen['lent']['hrm.leave_request.approve']);
+
         $this->assertSame(0, array_sum($seen['nothing']));
         // Not merely agreeing on nothing.
         foreach (['self', 'reports', 'team', 'department', 'branch', 'company', 'tenant', 'named units', 'two roles', 'owner'] as $name) {
@@ -217,6 +228,110 @@ class PolicyTest extends TestCase
         }
     }
 
+    public function test_nobody_approves_their_own_request_or_their_own_entry(): void
+    {
+        $this->hold([[['hrm.leave_request.approve' => 'tenant'], []]]);
+        $request = ['person_id' => self::OTHER, 'prepared_by' => self::OTHER, 'status' => 'pending'];
+        $may = fn (array $record): bool => $this->policy->allows($this->me, 'hrm.leave_request.approve', $record);
+
+        $this->assertTrue($may($request));
+        $this->assertFalse($may([...$request, 'person_id' => $this->myId]));
+        $this->assertFalse($may([...$request, 'prepared_by' => $this->myId]));
+    }
+
+    public function test_lent_permissions_work_only_as_lent(): void
+    {
+        $giver = $this->giver(['hrm.leave_request.approve' => 'reports', 'hrm.leave_request.view' => 'self', 'test.thing.view_salary' => 'tenant', 'core.role.view' => 'tenant']);
+        $request = ['person_id' => self::REPORT, 'prepared_by' => self::REPORT, 'status' => 'pending'];
+        $approve = fn (array $record = []): bool => $this->policy->allows($this->me, 'hrm.leave_request.approve', [...$request, ...$record]);
+        $this->assertFalse($approve());
+
+        $loan = $this->lend($giver, ['hrm.leave_request.approve', 'hrm.leave_request.view', 'test.thing.view_salary', 'core.role.view']);
+        $this->assertTrue($approve());
+        // Not the lender's own request or entry, their own records, anything sensitive, or anything to administer.
+        $this->assertFalse($approve(['person_id' => $giver['user']]));
+        $this->assertFalse($approve(['prepared_by' => $giver['user']]));
+        $this->assertFalse($this->policy->allows($this->me, 'hrm.leave_request.view', ['person_id' => $giver['user']]));
+        $this->assertFalse($this->policy->allows($this->me, 'test.thing.view_salary', ['person_id' => self::REPORT]));
+        $grants = app(Grants::class);
+        $held = $grants->of($this->me);
+        $this->assertArrayNotHasKey('core.role.view', $held);
+        // Nor can it be given or lent onward.
+        $this->assertFalse($grants->companyWide($held['hrm.leave_request.approve']));
+        $this->assertFalse($grants->covers($held['hrm.leave_request.approve'], 'self', [], now()));
+        $this->assertSame([], $grants->direct($this->me->accountId, false));
+
+        foreach ([['ends_at' => now()->subMinute()], ['starts_at' => now()->addHour()], ['revoked_at' => now()]] as $change) {
+            DB::table('core.delegations')->where('id', $loan)->update($change);
+            $this->assertFalse($approve(), (string) array_key_first($change));
+            DB::table('core.delegations')->where('id', $loan)->update(['starts_at' => now()->subHour(), 'ends_at' => now()->addDay(), 'revoked_at' => null]);
+        }
+
+        $this->assertTrue($approve());
+        DB::connection('pgsql')->table('memberships')->where('account_id', $giver['account'])->update(['status' => 'suspended']);
+        $this->assertFalse($approve());
+    }
+
+    public function test_fields_are_hidden_or_masked_record_by_record(): void
+    {
+        $this->hold([[['test.thing.view_salary' => 'self'], []]]);
+        $mine = ['id' => (string) Str::uuid(), 'person_id' => $this->myId, 'name' => 'Me', 'salary' => 900, 'bank_account' => '1234567890'];
+        $theirs = ['id' => (string) Str::uuid(), 'person_id' => self::OTHER, 'name' => 'Them', 'salary' => 800, 'bank_account' => '0987654321'];
+
+        [$first, $second] = app(Fields::class)->mask($this->me, 'test.thing', self::PAY, [$mine, $theirs]);
+
+        $this->assertSame($mine, $first);
+        $this->assertArrayNotHasKey('salary', $second);
+        $this->assertSame('••••4321', $second['bank_account']);
+        $this->assertSame('Them', $second['name']);
+        $this->assertSame(['bank_account' => '••••'], array_intersect_key(
+            app(Fields::class)->mask($this->me, 'test.thing', self::PAY, [[...$theirs, 'bank_account' => '12']])[0], ['bank_account' => true],
+        ));
+    }
+
+    public function test_hidden_fields_cannot_be_written_either(): void
+    {
+        $this->hold([[['test.thing.update_salary' => 'self'], []]]);
+        $locked = fn (string $person, array $changes): array => app(Fields::class)->locked($this->me, 'test.thing', self::PAY, ['person_id' => $person], $changes);
+
+        $this->assertSame([], $locked($this->myId, ['salary' => 1000, 'name' => 'New']));
+        $this->assertSame(['salary'], $locked(self::OTHER, ['salary' => 1000, 'name' => 'New']));
+        $this->assertSame([], $locked(self::OTHER, ['name' => 'New']));
+    }
+
+    /**
+     * @param  array<string, string>  $permissions
+     * @return array{user: string, account: string} another member of the company, holding these through a role
+     */
+    private function giver(array $permissions): array
+    {
+        $tenant = app(Tenancy::class)->id();
+        $account = (string) DB::connection('pgsql')->table('accounts')->insertGetId(['name' => 'Giver', 'email' => Str::random(8).'@acme.test']);
+        DB::connection('pgsql')->table('memberships')->insert(['tenant_id' => $tenant, 'account_id' => $account, 'login_email' => Str::random(8).'@acme.test', 'status' => 'active']);
+        $user = (string) DB::table('core.users')->insertGetId(['account_id' => $account, 'name' => 'Giver']);
+        $role = (string) DB::table('core.roles')->insertGetId(['name' => (string) Str::uuid()]);
+
+        foreach ($permissions as $permission => $scope) {
+            DB::table('core.role_permissions')->insert(['role_id' => $role, 'permission' => $permission, 'scope' => $scope]);
+        }
+
+        DB::table('core.role_assignments')->insert(['user_id' => $user, 'role_id' => $role]);
+
+        return ['user' => $user, 'account' => $account];
+    }
+
+    /**
+     * @param  array{user: string, account: string}  $giver
+     * @param  list<string>  $permissions
+     */
+    private function lend(array $giver, array $permissions): string
+    {
+        return (string) DB::table('core.delegations')->insertGetId([
+            'from_user_id' => $giver['user'], 'to_user_id' => $this->myId, 'permissions' => json_encode($permissions),
+            'starts_at' => now()->subHour(), 'ends_at' => now()->addDay(), 'reason' => 'Leave',
+        ]);
+    }
+
     /**
      * @return array<string, int> permission => how many records it reaches
      */
@@ -262,7 +377,7 @@ class PolicyTest extends TestCase
     private function records(): void
     {
         DB::statement('CREATE TABLE core.test_records (id uuid PRIMARY KEY DEFAULT uuidv7(), person_id uuid, department_id uuid,
-            branch_id uuid, company_id uuid, status text, amount int, locked boolean)');
+            branch_id uuid, company_id uuid, status text, amount int, locked boolean, prepared_by uuid)');
         $pick = fn (array $values, int $i) => $values[$i % count($values)];
         $rows = [];
         $i = 0;
@@ -276,6 +391,7 @@ class PolicyTest extends TestCase
                         'company_id' => $pick([self::COMPANY, self::OTHER, null], intdiv($i, 3)),
                         'amount' => $pick([5, 50, 500, null], intdiv($i, 2)),
                         'locked' => $pick([true, false, null], intdiv($i, 5)),
+                        'prepared_by' => $pick([self::OTHER, self::OTHER, $this->myId, null], intdiv($i, 7)),
                     ];
                     $i++;
                 }

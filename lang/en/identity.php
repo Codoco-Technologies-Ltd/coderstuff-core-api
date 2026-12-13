@@ -9,6 +9,8 @@ return [
     'name_taken' => 'A role with this name exists.',
     'no_such_user' => 'There is no such active person.',
     'no_such_role' => 'There is no such role.',
+    'cannot_lend' => 'You can only lend what you hold yourself about others, and nothing sensitive.',
+    'too_long' => 'A delegation lasts at most :days days.',
     'refused' => 'These details do not match.',
     'too_many' => 'Too many attempts. Try again later.',
     'bad_code' => 'That code is not right or has expired.',

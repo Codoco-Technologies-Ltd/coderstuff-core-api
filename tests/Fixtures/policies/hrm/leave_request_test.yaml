@@ -56,33 +56,46 @@ resources:
   report_pending:
     kind: hrm.leave_request
     id: l1
-    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending }
+    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending, prepared_by: u-clerk }
   report_approved:
     kind: hrm.leave_request
     id: l2
-    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: approved }
+    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: approved, prepared_by: u-clerk }
   managers_own:
     kind: hrm.leave_request
     id: l3
-    attr: { person_id: u-manager, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending }
+    attr: { person_id: u-manager, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending, prepared_by: u-clerk }
   owners_own:
     kind: hrm.leave_request
     id: l4
-    attr: { person_id: u-owner, department_id: null, branch_id: null, company_id: c1, status: pending }
+    attr: { person_id: u-owner, department_id: null, branch_id: null, company_id: c1, status: pending, prepared_by: u-clerk }
   sylhet:
     kind: hrm.leave_request
     id: l5
-    attr: { person_id: u-other, department_id: d-ops, branch_id: b-sylhet, company_id: c1, status: pending }
+    attr: { person_id: u-other, department_id: d-ops, branch_id: b-sylhet, company_id: c1, status: pending, prepared_by: u-clerk }
   no_status:
     kind: hrm.leave_request
     id: l6
-    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1 }
+    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, prepared_by: u-clerk }
   no_person:
     kind: hrm.leave_request
     id: l7
-    attr: { department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending }
+    attr: { department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending, prepared_by: u-clerk }
+  prepared_by_owner:
+    kind: hrm.leave_request
+    id: l8
+    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending, prepared_by: u-owner }
+  no_preparer:
+    kind: hrm.leave_request
+    id: l9
+    attr: { person_id: u-report, department_id: d-ops, branch_id: b-dhaka, company_id: c1, status: pending }
 
 tests:
+  - name: whoever entered it cannot approve it, and an unknown preparer refuses
+    input: { principals: [owner_approve], resources: [prepared_by_owner, no_preparer], actions: [approve] }
+    expected:
+      - { principal: owner_approve, resource: prepared_by_owner, actions: { approve: EFFECT_DENY } }
+      - { principal: owner_approve, resource: no_preparer, actions: { approve: EFFECT_DENY } }
   - name: only a pending request can be approved, and missing facts refuse
     input: { principals: [owner_approve], resources: [report_approved, no_status, no_person], actions: [approve] }
     expected:

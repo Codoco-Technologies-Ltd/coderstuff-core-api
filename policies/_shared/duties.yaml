@@ -1,0 +1,9 @@
+apiVersion: api.cerbos.dev/v1
+description: >-
+  Separation of duties. Put these in the allow condition of an approval. own_ids holds the person and whoever they act
+  for; a record that does not say whom it is about or who entered it is refused.
+exportVariables:
+  name: duties
+  definitions:
+    not_about_me: has(R.attr.person_id) && !(R.attr.person_id in P.attr.own_ids)
+    not_my_work: has(R.attr.prepared_by) && !(R.attr.prepared_by in P.attr.own_ids)

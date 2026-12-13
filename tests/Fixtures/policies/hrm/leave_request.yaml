@@ -3,7 +3,7 @@ resourcePolicy:
   resource: hrm.leave_request
   version: default
   variables:
-    import: [scope]
+    import: [scope, duties]
   rules:
     # Roles live in the company's database; the app sends the reach of the asked permission, empty when not granted.
     # Each rule names its action, so that reach cannot be used to allow any other.
@@ -24,14 +24,8 @@ resourcePolicy:
     - actions: [approve]
       effect: EFFECT_ALLOW
       roles: [member]
-      condition: { match: { expr: P.attr.action == "approve" && V.in_reach && R.attr.status == "pending" && has(R.attr.person_id) } }
+      condition: { match: { expr: P.attr.action == "approve" && V.in_reach && R.attr.status == "pending" && V.not_about_me && V.not_my_work } }
     - actions: [export]
       effect: EFFECT_ALLOW
       roles: [member]
       condition: { match: { expr: P.attr.action == "export" && V.in_reach } }
-
-    # Business rules. A deny wins over every role, the owner's included.
-    - actions: [approve]
-      effect: EFFECT_DENY
-      roles: [member]
-      condition: { match: { expr: R.attr.person_id in P.attr.own_ids } }

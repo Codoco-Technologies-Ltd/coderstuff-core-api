@@ -71,3 +71,11 @@ resourcePolicy:
             of:
               - expr: P.attr.action == "cancel" && V.in_reach
               - expr: "!(R.attr.status == \"draft\")"
+    - actions: [view_salary]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition: { match: { expr: P.attr.action == "view_salary" && V.in_reach } }
+    - actions: [update_salary]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition: { match: { expr: P.attr.action == "update_salary" && V.in_reach } }
