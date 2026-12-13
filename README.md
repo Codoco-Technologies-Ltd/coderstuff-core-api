@@ -42,7 +42,12 @@ and the new code: add first, remove in a later release.
 Design: `coderstuff-docs/design/T017-access-control.md`. Each module declares its permissions and the built-in roles that
 start with them in its own `permissions.php`; provisioning and `tenants:migrate` copy them into every company's database.
 Endpoints: `/v1/permissions`, `/v1/roles`, `/v1/assignments`. They need the permission company-wide, and nobody can give
-what they do not hold, wider or for longer. Checks on single records and lists come with the policy engine.
+what they do not hold, wider or for longer.
+
+Records and lists go through Cerbos with the rules in `policies/` (one file per resource). `Access\Policy::allows()` checks
+one record, `allowsChange()` an edit, `filter()` narrows a query to the same records. A record sends `person_id`,
+`department_id`, `branch_id`, `company_id` and what its rules read. Write what protects a record into the **allow**
+condition. The `reports`, `team`, `department`, `branch` and `company` scopes reach nothing until HR exists.
 
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
@@ -76,10 +81,12 @@ docker exec core-api php artisan tenant:create demo "Demo Company" owner@example
 ## Checks
 `composer run lint`, `composer run types`, `composer run test`.
 
-Tests need PostgreSQL and Redis. They wipe the `central_test` database and use `t_test_a` and `t_test_b`. Create the first
+Tests need PostgreSQL, Redis and a Cerbos of their own, started with `sh tests/services.sh` (it also runs the policy
+tests; run it again after changing a policy). They wipe the `central_test` database and use `t_test_a` and `t_test_b`. Create the first
 once, then run them on the stack's network:
 
 ```
 docker exec coderstuff-postgres-1 createdb -U coderstuff central_test
-docker run --rm --network coderstuff_default -v "${PWD}:/app" -e DB_HOST=postgres -e REDIS_HOST=redis -e REDIS_PORT=6379 coderstuff-core-api:dev composer run test
+NETWORK=coderstuff_default sh tests/services.sh
+docker run --rm --network coderstuff_default -v "${PWD}:/app" -e CERBOS_URL=http://core-api-test-cerbos:3592 -e DB_HOST=postgres -e REDIS_HOST=redis -e REDIS_PORT=6379 coderstuff-core-api:dev composer run test
 ```

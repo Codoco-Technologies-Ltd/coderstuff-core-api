@@ -28,6 +28,8 @@
         <env name="DB_PORT" value="5432"/>
         <env name="DB_USERNAME" value="coderstuff"/>
         <env name="DB_PASSWORD" value="localdev"/>
+        <!-- Started by tests/services.sh. -->
+        <env name="CERBOS_URL" value="http://127.0.0.1:3593"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

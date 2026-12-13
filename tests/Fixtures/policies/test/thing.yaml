@@ -1,0 +1,73 @@
+# Only for tests: the comparisons a filter must translate the same way Cerbos decides them, missing values included.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: test.thing
+  version: default
+  variables:
+    import: [scope]
+  rules:
+    - actions: [view]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "view" && V.in_reach
+              - expr: R.attr.amount <= 100
+              - expr: "!(R.attr.status in [\"void\", \"draft\"])"
+              - expr: R.attr.status != "closed"
+    - actions: [approve]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "approve" && V.in_reach
+              - expr: R.attr.amount > 10 || R.attr.locked == false
+    - actions: [export]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "export" && V.in_reach
+              - expr: R.attr.status != "closed"
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "delete" && V.in_reach
+              - expr: "!(R.attr.status in [\"void\", \"draft\"])"
+    - actions: [update]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "update" && V.in_reach
+              - expr: R.attr.locked != true
+    - actions: [publish]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "publish" && V.in_reach
+              - expr: R.attr.amount < 500 && R.attr.amount >= 50
+    - actions: [cancel]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          all:
+            of:
+              - expr: P.attr.action == "cancel" && V.in_reach
+              - expr: "!(R.attr.status == \"draft\")"

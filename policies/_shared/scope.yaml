@@ -1,0 +1,11 @@
+apiVersion: api.cerbos.dev/v1
+description: The one data-scope rule every resource uses.
+exportVariables:
+  name: scope
+  definitions:
+    in_reach: >-
+      P.attr.reach.all
+      || R.attr.person_id in P.attr.reach.person_ids
+      || R.attr.department_id in P.attr.reach.department_ids
+      || R.attr.branch_id in P.attr.reach.branch_ids
+      || R.attr.company_id in P.attr.reach.company_ids
