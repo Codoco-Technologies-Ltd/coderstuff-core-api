@@ -12,6 +12,7 @@ return [
     'core.assignment.view' => ['description' => 'See who holds which role', 'roles' => $admin],
     'core.assignment.create' => ['description' => 'Give people roles', 'roles' => $admin],
     'core.assignment.delete' => ['description' => 'Take roles away', 'roles' => $admin],
+    'core.audit.view' => ['description' => 'Read the audit log', 'roles' => $admin],
     // Anyone lends and ends their own; these cover everyone's.
     'core.delegation.view' => ['description' => 'See who is acting for whom', 'roles' => $admin],
     'core.delegation.delete' => ['description' => "End another person's delegation", 'roles' => $admin],

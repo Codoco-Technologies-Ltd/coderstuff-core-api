@@ -4,6 +4,7 @@ use App\Modules\Core\Access\Http\AssignmentController;
 use App\Modules\Core\Access\Http\DelegationController;
 use App\Modules\Core\Access\Http\RequirePermission;
 use App\Modules\Core\Access\Http\RoleController;
+use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Http\HealthController;
 use App\Modules\Core\Identity\Http\AccountController;
 use App\Modules\Core\Identity\Http\AuthController;
@@ -53,6 +54,8 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::get('delegations', [DelegationController::class, 'index']);
             Route::post('delegations', [DelegationController::class, 'store']);
             Route::delete('delegations/{delegation}', [DelegationController::class, 'destroy']);
+
+            Route::get('audit', [AuditController::class, 'index'])->middleware($may('core.audit.view'));
 
             Route::get('permissions', [RoleController::class, 'permissions'])->middleware($may('core.role.view'));
             Route::get('roles', [RoleController::class, 'index'])->middleware($may('core.role.view'));

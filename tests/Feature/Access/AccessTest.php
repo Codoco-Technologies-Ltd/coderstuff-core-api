@@ -5,6 +5,7 @@ namespace Tests\Feature\Access;
 use App\Modules\Core\Provisioning\ProvisionTenant;
 use App\Modules\Core\Tenancy\Tenancy;
 use Closure;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -50,8 +51,8 @@ class AccessTest extends TestCase
 
     public function test_every_built_in_role_against_every_action(): void
     {
-        $all = ['role.view', 'role.create', 'role.update', 'role.delete', 'assignment.view', 'assignment.create', 'assignment.delete', 'delegation.view', 'delegation.delete'];
-        $reads = ['role.view', 'assignment.view', 'delegation.view'];
+        $all = ['role.view', 'role.create', 'role.update', 'role.delete', 'assignment.view', 'assignment.create', 'assignment.delete', 'delegation.view', 'delegation.delete', 'audit.view'];
+        $reads = ['role.view', 'assignment.view', 'delegation.view', 'audit.view'];
         $expected = [
             'owner' => $all, 'admin' => $all, 'auditor' => $reads,
             'hr' => [], 'payroll' => [], 'accountant' => [], 'manager' => [], 'employee' => [],
@@ -72,6 +73,7 @@ class AccessTest extends TestCase
                 'assignment.create' => ['POST', '/assignments', ['user_id' => $target, 'role_id' => $empty]],
                 'assignment.delete' => ['DELETE', "/assignments/{$assignment}", []],
                 'delegation.view' => ['GET', '/delegations?all=1', []],
+                'audit.view' => ['GET', '/audit', []],
                 'delegation.delete' => ['DELETE', '/delegations/'.$this->lent($this->member()['user'], $target), []],
             ];
 
@@ -243,6 +245,86 @@ class AccessTest extends TestCase
         $this->as($manager['token'], 'DELETE', "/delegations/{$id}")->assertNoContent();
         $this->assertNotNull($this->in(fn () => DB::table('core.delegations')->where('id', $id)->value('revoked_at')));
         $this->assertContains('delegation.revoked', $this->in(fn () => DB::table('core.audit_log')->pluck('action')->all()));
+    }
+
+    public function test_the_audit_logs_cannot_be_changed_or_deleted(): void
+    {
+        $this->owner();
+        $this->in(fn () => DB::table('core.audit_log')->insert(['actor_type' => 'system', 'action' => 'test.kept']));
+        $attempts = [
+            'update' => fn (string $table) => DB::table($table)->update(['action' => 'rewritten']),
+            'delete' => fn (string $table) => DB::table($table)->delete(),
+            'truncate' => fn (string $table) => DB::statement("TRUNCATE {$table}"),
+            // Ordinary triggers are skipped in replication mode.
+            'delete as a replica' => function (string $table): void {
+                DB::statement('SET LOCAL session_replication_role = replica');
+                DB::table($table)->delete();
+            },
+        ];
+        $try = function (string $table) use ($attempts): void {
+            $kept = DB::table($table)->count();
+            $this->assertGreaterThan(0, $kept);
+
+            foreach ($attempts as $how => $attempt) {
+                try {
+                    DB::transaction(fn () => $attempt($table));
+                    $this->fail("{$table} allowed {$how}");
+                } catch (QueryException $e) {
+                    $this->assertStringContainsString('append-only', $e->getMessage(), "{$table} {$how}");
+                }
+            }
+
+            $this->assertSame($kept, DB::table($table)->count());
+        };
+
+        $this->in(fn () => $try('core.audit_log'));
+        $try('audit_log');
+    }
+
+    public function test_the_audit_log_is_read_newest_first_and_filtered(): void
+    {
+        $admin = $this->member('admin');
+        $first = $this->as($admin['token'], 'POST', '/roles', ['name' => 'First', 'permissions' => []])->assertCreated()->json('id');
+        $this->as($admin['token'], 'DELETE', "/roles/{$first}")->assertNoContent();
+        $read = fn (string $query = '') => $this->as($admin['token'], 'GET', "/audit{$query}")->assertOk()->json('data');
+
+        $newest = $read()[0];
+        $this->assertSame('role.deleted', $newest['action']);
+        $this->assertSame($first, $newest['target']);
+        $this->assertSame($admin['email'], $newest['actor']['name']);
+        $this->assertSame(['name' => 'First'], $newest['before']);
+        $this->assertNull($newest['after']);
+        $this->assertStringEndsWith('Z', $newest['at']);
+        $this->assertNotEmpty($newest['ip']);
+
+        $this->assertSame(['role.deleted', 'role.created'], array_column($read('?action=role'), 'action'));
+        $this->assertSame(['role.created'], array_column($read('?action=role.created'), 'action'));
+        $this->assertSame([], $read('?action=rol'));
+        $this->assertCount(2, $read("?target={$first}"));
+        $account = DB::table('accounts')->where('email', $admin['email'])->value('id');
+        $this->assertCount(2, $read("?actor={$account}"));
+        $this->assertSame([], $read('?actor=0190a000-0000-7000-8000-000000000001'));
+        $this->assertSame([], $read('?from='.urlencode(now()->addHour()->toIso8601String())));
+        $this->assertSame([], $read('?until='.urlencode(now()->subHour()->toIso8601String())));
+
+        foreach (['log=everything', 'actor=me', 'action=role%25', 'from=soon'] as $bad) {
+            $this->as($admin['token'], 'GET', "/audit?{$bad}")->assertUnprocessable();
+        }
+        $this->as($admin['token'], 'DELETE', '/audit')->assertStatus(405);
+    }
+
+    public function test_sign_ins_are_this_companys_only(): void
+    {
+        $admin = $this->member('admin');
+        $beta = $this->company('beta');
+        app(Tenancy::class)->end();
+        DB::table('audit_log')->insert(['actor_type' => 'system', 'action' => 'test.elsewhere', 'tenant_id' => $beta]);
+
+        $rows = $this->as($admin['token'], 'GET', '/audit?log=sign_ins')->assertOk()->json('data');
+
+        $this->assertContains('session.started', array_column($rows, 'action'));
+        $this->assertNotContains('test.elsewhere', array_column($rows, 'action'));
+        $this->assertContains($admin['email'], array_column(array_column($rows, 'actor'), 'name'));
     }
 
     private function lent(string $from, string $to): string

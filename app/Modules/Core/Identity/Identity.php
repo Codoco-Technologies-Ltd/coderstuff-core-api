@@ -81,6 +81,12 @@ class Identity
         return hash('sha256', $secret);
     }
 
+    /** This company's entries in the central log. */
+    public function auditTrail(): Builder
+    {
+        return $this->db()->table('audit_log')->where('tenant_id', $this->tenantId());
+    }
+
     public function audit(string $action, ?string $accountId, ?string $target = null): void
     {
         $this->db()->table('audit_log')->insert([

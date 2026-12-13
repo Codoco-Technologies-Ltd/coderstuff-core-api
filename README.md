@@ -49,6 +49,11 @@ one record, `allowsChange()` an edit, `filter()` narrows a query to the same rec
 `department_id`, `branch_id`, `company_id` and what its rules read. Write what protects a record into the **allow**
 condition. The `reports`, `team`, `department`, `branch` and `company` scopes reach nothing until HR exists.
 
+**Audit:** `GET /v1/audit` (`core.audit.view`) reads changes inside the company, `?log=sign_ins` its members' sign-ins;
+filters `actor`, `action`, `target`, `from`, `until`. Triggers refuse update, delete and truncate, also in replication
+mode. They do not stop the database owner from altering the table: that needs a separate database user (T075).
+`before` and `after` are shown to every reader, so never put a sensitive value in them.
+
 **Separation of duties:** an approval imports `duties` and allows only `V.not_about_me && V.not_my_work`; the record sends
 `person_id` and `prepared_by`.
 
