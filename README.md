@@ -29,5 +29,16 @@ The API answers at http://api.localhost:8088. Traces, logs and request metrics a
 - `GET /health`: the process answers.
 - `GET /ready`: database and Redis answer; `503` if not.
 
+## Database
+Central migrations live in `database/migrations/central/`; run them with `php artisan migrate`.
+Tenant migrations get their own folder.
+
 ## Checks
 `composer run lint`, `composer run types`, `composer run test`.
+
+Tests need PostgreSQL and wipe the `central_test` database. Create it once, then run them on the stack's network:
+
+```
+docker exec coderstuff-postgres-1 createdb -U coderstuff central_test
+docker run --rm --network coderstuff_default -v "${PWD}:/app" -e DB_HOST=postgres coderstuff-core-api:dev composer run test
+```

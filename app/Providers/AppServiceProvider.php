@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Tenant migrations get their own folder and are never loaded here.
+        $this->loadMigrationsFrom(database_path('migrations/central'));
     }
 }
