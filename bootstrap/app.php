@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Core\Tenancy\ResolveTenant;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,7 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         },
     )
-    ->withMiddleware(function (Middleware $middleware): void {})
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias(['tenant' => ResolveTenant::class]);
+        // The company is known before anyone is authenticated or any record is looked up.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, ResolveTenant::class);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
         // This is an API: errors are always JSON.
         $exceptions->shouldRenderJsonWhen(fn (): bool => true);

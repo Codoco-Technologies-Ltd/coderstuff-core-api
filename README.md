@@ -33,12 +33,22 @@ The API answers at http://api.localhost:8088. Traces, logs and request metrics a
 Central migrations live in `database/migrations/central/`; run them with `php artisan migrate`.
 Tenant migrations get their own folder.
 
+## Companies (tenants)
+Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
+default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.
+`App\Modules\Core\Tenancy\Tenancy::run()` does the same for commands and scheduled work.
+
+- Central tables: name the connection (`protected $connection = 'pgsql';`).
+- Do not use `Redis::` directly for company data, or keep a `Storage::disk()` object across companies.
+- In `run()`, dispatch with braces: `function () { Job::dispatch(); }`.
+
 ## Checks
 `composer run lint`, `composer run types`, `composer run test`.
 
-Tests need PostgreSQL and wipe the `central_test` database. Create it once, then run them on the stack's network:
+Tests need PostgreSQL and Redis. They wipe the `central_test` database and use `t_test_a` and `t_test_b`. Create the first
+once, then run them on the stack's network:
 
 ```
 docker exec coderstuff-postgres-1 createdb -U coderstuff central_test
-docker run --rm --network coderstuff_default -v "${PWD}:/app" -e DB_HOST=postgres coderstuff-core-api:dev composer run test
+docker run --rm --network coderstuff_default -v "${PWD}:/app" -e DB_HOST=postgres -e REDIS_HOST=redis -e REDIS_PORT=6379 coderstuff-core-api:dev composer run test
 ```
