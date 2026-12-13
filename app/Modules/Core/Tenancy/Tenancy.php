@@ -24,7 +24,7 @@ class Tenancy
     public const SERVED_STATES = ['trial', 'active', 'past_due', 'grace', 'suspended'];
 
     /** Background work also covers a cancelled company, for its data export before deletion. */
-    private const WORKABLE_STATES = [...self::SERVED_STATES, 'cancelled'];
+    public const WORKABLE_STATES = [...self::SERVED_STATES, 'cancelled'];
 
     private ?string $id = null;
 

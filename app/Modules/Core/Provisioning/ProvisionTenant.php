@@ -84,7 +84,7 @@ class ProvisionTenant implements ShouldQueue
 
     private function migrate(): void
     {
-        $exit = Artisan::call('migrate', ['--database' => 'tenant', '--path' => 'database/migrations/tenant', '--force' => true]);
+        $exit = Artisan::call('migrate', ['--database' => 'tenant', '--path' => config('tenancy.migrations'), '--realpath' => true, '--force' => true]);
 
         if ($exit !== 0) {
             throw new RuntimeException('Tenant migrations failed.');

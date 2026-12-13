@@ -22,7 +22,7 @@ class TenancyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->commands([CreateTenantCommand::class, ProvisionTenantCommand::class]);
+        $this->commands([CreateTenantCommand::class, ProvisionTenantCommand::class, MigrateTenantsCommand::class]);
 
         // Laravel has restored the sender's context from the job by now: the framework listens first.
         Event::listen(function (JobProcessing $event): void {

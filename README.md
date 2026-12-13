@@ -33,6 +33,11 @@ The API answers at http://api.localhost:8088. Traces, logs and request metrics a
 Central migrations live in `database/migrations/central/`; run them with `php artisan migrate`.
 Tenant migrations get their own folder.
 
+On deploy, `tenants:migrate` brings every company's database up to date after the central migrations; a failure is
+reported and the rest continue (`coderstuff-infra`'s `deploy/deploy.sh` runs both). The new code is not serving yet
+while this runs, and a failed company gets the new code with its old schema, so a migration must work with both the old
+and the new code: add first, remove in a later release.
+
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
 default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.
