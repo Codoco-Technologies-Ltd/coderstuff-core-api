@@ -23,7 +23,7 @@ After the first two setup commands above (`.env` holds the key):
 docker compose up -d --build
 ```
 
-The API answers at http://api.localhost:8088. Traces, logs and request metrics are in Grafana at http://localhost:3300
+The API answers at http://api.localhost:8088. Traces, logs and request metrics are in Grafana at http://grafana.localhost:8088
 (Explore: Tempo for traces, Loki for logs, Prometheus for metrics). Telemetry is off unless the `OTEL_*` variables are set.
 
 - `GET /health`: the process answers.
