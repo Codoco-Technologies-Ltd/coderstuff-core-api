@@ -126,6 +126,17 @@ class AccountTest extends IdentityTestCase
         Mail::assertSent(ResetPasswordMail::class, 3);
     }
 
+    public function test_session_times_are_iso_8601(): void
+    {
+        $this->person($this->acme);
+        $access = $this->signIn()['access'];
+
+        $session = $this->as($access, 'GET', '/me/sessions')->assertOk()->json('data.0');
+        foreach (['created_at', 'last_seen_at'] as $field) {
+            $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $session[$field]);
+        }
+    }
+
     public function test_another_company_cannot_use_up_a_persons_reset_emails(): void
     {
         $this->person($this->acme);

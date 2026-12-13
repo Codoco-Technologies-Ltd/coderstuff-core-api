@@ -9,6 +9,7 @@ use App\Modules\Core\Identity\SignedIn;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -56,7 +57,16 @@ class AccountController
             ->whereNull('revoked_at')->where('expires_at', '>', now())
             ->orderByDesc('last_seen_at')->limit(100)
             ->get(['id', 'device_name', 'user_agent', 'ip', 'created_at', 'last_seen_at'])
-            ->map(fn (object $session): array => [...(array) $session, 'current' => $session->id === $current])]);
+            ->map(function (object $session) use ($current): array {
+                /** @var object{id: string, created_at: string, last_seen_at: string} $session */
+                return [
+                    ...(array) $session,
+                    // As browsers and apps read a time without guessing.
+                    'created_at' => Carbon::parse($session->created_at)->toIso8601ZuluString(),
+                    'last_seen_at' => Carbon::parse($session->last_seen_at)->toIso8601ZuluString(),
+                    'current' => $session->id === $current,
+                ];
+            })]);
     }
 
     public function endSession(string $session): Response
