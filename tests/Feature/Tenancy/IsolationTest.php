@@ -148,16 +148,55 @@ class IsolationTest extends TestCase
         });
     }
 
+    public function test_no_work_is_done_for_a_company_that_is_gone_or_not_approved(): void
+    {
+        foreach (['requested', 'on_review', 'rejected', 'deleted'] as $state) {
+            DB::table('tenants')->where('id', $this->a)->update(['state' => $state]);
+
+            $entered = 0;
+            foreach ([fn () => WriteNote::dispatchSync('late'), fn () => app(Tenancy::class)->run($this->a, fn () => null)] as $work) {
+                try {
+                    $work();
+                    $entered++;
+                } catch (RuntimeException) {
+                    $this->assertNull(app(Tenancy::class)->id());
+                }
+            }
+            $this->assertSame(0, $entered, "Entered a company in state {$state}.");
+        }
+
+        // A cancelled company still gets background work, such as its data export.
+        DB::table('tenants')->where('id', $this->a)->update(['state' => 'cancelled']);
+        app(Tenancy::class)->run($this->a, fn () => $this->assertSame(1, DB::table('notes')->count()));
+    }
+
+    public function test_a_waiting_job_does_not_run_once_its_company_is_deleted(): void
+    {
+        config(['queue.default' => 'redis']);
+        $queue = 'test-'.uniqid();
+        app(Tenancy::class)->run($this->a, function () use ($queue): void {
+            WriteNote::dispatch('late')->onQueue($queue);
+        });
+
+        DB::table('tenants')->where('id', $this->a)->update(['state' => 'deleted']);
+        Artisan::call('queue:work', ['--once' => true, '--queue' => $queue]);
+        DB::table('tenants')->where('id', $this->a)->update(['state' => 'active']);
+
+        app(Tenancy::class)->run($this->a, fn () => $this->assertSame(1, DB::table('notes')->count()));
+    }
+
     public function test_company_cannot_change_in_the_middle_of_a_transaction(): void
     {
         app(Tenancy::class)->run($this->a, function (): void {
             DB::transaction(function (): void {
+                $switched = true;
                 try {
                     app(Tenancy::class)->run($this->b, fn () => null);
-                    $this->fail('Switched inside a transaction.');
                 } catch (RuntimeException) {
-                    DB::table('notes')->insert(['body' => 'kept']);
+                    $switched = false;
                 }
+                $this->assertFalse($switched, 'Switched inside a transaction.');
+                DB::table('notes')->insert(['body' => 'kept']);
             });
             $this->assertSame(2, DB::table('notes')->count());
         });

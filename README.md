@@ -42,6 +42,17 @@ default connection is that company's database, and cache keys, file paths, queue
 - Do not use `Redis::` directly for company data, or keep a `Storage::disk()` object across companies.
 - In `run()`, dispatch with braces: `function () { Job::dispatch(); }`.
 
+## Add a company
+With the stack and this service running (`docker compose up -d --build`):
+
+```
+docker exec core-api php artisan migrate --force
+docker exec core-api php artisan tenant:create demo "Demo Company" owner@example.test
+```
+
+`tenant:provision demo` repairs a company that stopped part way and shows each step. Companies get `{slug}.` plus
+`TENANT_DOMAIN`.
+
 ## Checks
 `composer run lint`, `composer run types`, `composer run test`.
 

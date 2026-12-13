@@ -20,6 +20,12 @@ use RuntimeException;
  */
 class Tenancy
 {
+    /** Approved states. A suspended company still answers, so its owner can pay and export. */
+    public const SERVED_STATES = ['trial', 'active', 'past_due', 'grace', 'suspended'];
+
+    /** Background work also covers a cancelled company, for its data export before deletion. */
+    private const WORKABLE_STATES = [...self::SERVED_STATES, 'cancelled'];
+
     private ?string $id = null;
 
     /** @var array{connection: string, cache: string, disks: array<string, ?string>}|null */
@@ -47,10 +53,11 @@ class Tenancy
 
         $this->end();
 
-        $database = DB::table('tenants')->where('id', $tenantId)->value('database_name');
+        // Checked here so that requests, queued jobs and commands cannot differ.
+        $database = DB::table('tenants')->where('id', $tenantId)->whereIn('state', self::WORKABLE_STATES)->value('database_name');
 
         if (! is_string($database) || $database === '') {
-            throw new RuntimeException("Tenant {$tenantId} has no database.");
+            throw new RuntimeException("Tenant {$tenantId} is not available.");
         }
 
         $connection = DB::getDefaultConnection();

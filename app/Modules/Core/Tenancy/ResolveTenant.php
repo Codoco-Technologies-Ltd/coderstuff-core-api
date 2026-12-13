@@ -10,9 +10,6 @@ use Symfony\Component\HttpFoundation\Response;
 /** Chooses the company from the address the request was sent to, and from nothing else. */
 class ResolveTenant
 {
-    /** A suspended company still answers, so its owner can pay and export. */
-    private const SERVED_STATES = ['trial', 'active', 'past_due', 'grace', 'suspended'];
-
     public function __construct(private readonly Tenancy $tenancy) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -25,7 +22,7 @@ class ResolveTenant
             ->where('domains.host', strtolower($request->getHost()))
             ->whereNotNull('domains.verified_at')
             ->whereNotNull('tenants.database_name')
-            ->whereIn('tenants.state', self::SERVED_STATES)
+            ->whereIn('tenants.state', Tenancy::SERVED_STATES)
             ->value('tenants.id');
 
         abort_if($tenantId === null, 404);
