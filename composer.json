@@ -5,6 +5,7 @@
     "description": "CoderStuff One core API",
     "license": "proprietary",
     "require": {
+        "ext-intl": "*",
         "php": "^8.5",
         "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",

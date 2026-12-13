@@ -4,6 +4,7 @@ namespace App\Modules\Core\Access\Http;
 
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Identity\SignedIn;
+use App\Modules\Core\Organisation\Units;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -70,6 +71,7 @@ class AssignmentController
             /** @var list<object{permission: string, scope: string}> $permissions */
             $permissions = DB::table('core.role_permissions')->where('role_id', $input['role_id'])->get(['permission', 'scope'])->all();
             $this->requireHeld($permissions, $units, $until);
+            $this->requireUnits($units);
 
             $same = DB::table('core.role_assignments')->where('user_id', $input['user_id'])->where('role_id', $input['role_id']);
             (clone $same)->where('expires_at', '<=', now())->delete();
@@ -86,6 +88,18 @@ class AssignmentController
 
             return new JsonResponse(['id' => $id], 201);
         });
+    }
+
+    /** @param  list<string>  $units  each must exist, and stays while this is being written */
+    private function requireUnits(array $units): void
+    {
+        foreach ($units as $unit) {
+            [$kind, $id] = explode(':', $unit, 2);
+
+            if (DB::table(Units::TABLES[$kind])->where('id', $id)->sharedLock()->value('id') === null) {
+                throw ValidationException::withMessages(['units' => __('validation.exists', ['attribute' => 'units'])]);
+            }
+        }
     }
 
     public function destroy(string $assignment): Response

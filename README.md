@@ -69,6 +69,16 @@ changes to refuse. Keep those fields out of filters, sorting and exports for peo
 never `core.*` or sensitive ones, never onward. What is lent works through `Policy` on records, not on company-wide
 admin endpoints, and the borrower cannot approve the lender's own requests or entries.
 
+## Company structure and settings
+`/v1/companies`, `/v1/branches`, `/v1/departments`: list (`company_id`, `search`), add, change (the whole record) and
+remove, under `core.organisation.*`. A branch or department stays in its company; a department may sit under another
+of the same company. What something still belongs to, or a role assignment names, is refused with `in_use`; set
+`is_active` to false instead.
+
+`GET /v1/settings` (every member) and `PUT /v1/settings` (`core.settings.update`): language, time zone, default
+currency, first day of the week (1 Monday to 7 Sunday) and first month of the fiscal year. Each company keeps its own
+currency and each branch its own time zone.
+
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
 default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.

@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Audit\Http;
 
 use App\Modules\Core\Identity\Identity;
+use App\Modules\Core\Organisation\Units;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -77,7 +78,12 @@ class AuditController
         preg_match_all('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/', (string) json_encode($entries), $found);
         $ids = array_values(array_unique($found[0]));
 
-        return DB::table('core.users')->whereIn('id', $ids)->pluck('name', 'id')
-            ->union(DB::table('core.roles')->whereIn('id', $ids)->pluck('name', 'id'))->all();
+        $names = [];
+
+        foreach (['core.users', 'core.roles', ...array_values(Units::TABLES)] as $table) {
+            $names += DB::table($table)->whereIn('id', $ids)->pluck('name', 'id')->all();
+        }
+
+        return $names;
     }
 }

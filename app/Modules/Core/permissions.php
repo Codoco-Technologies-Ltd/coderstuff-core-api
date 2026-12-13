@@ -13,6 +13,12 @@ return [
     'core.assignment.create' => ['description' => 'Give people roles', 'roles' => $admin],
     'core.assignment.delete' => ['description' => 'Take roles away', 'roles' => $admin],
     'core.audit.view' => ['description' => 'Read the audit log', 'roles' => $admin],
+    // HR places people in these, so reads them.
+    'core.organisation.view' => ['description' => 'See companies, branches and departments', 'roles' => $admin + ['hr' => 'tenant']],
+    'core.organisation.create' => ['description' => 'Add companies, branches and departments', 'roles' => $admin],
+    'core.organisation.update' => ['description' => 'Change companies, branches and departments', 'roles' => $admin],
+    'core.organisation.delete' => ['description' => 'Remove companies, branches and departments', 'roles' => $admin],
+    'core.settings.update' => ['description' => 'Change language, time zone, currency and calendar settings', 'roles' => $admin],
     // Anyone lends and ends their own; these cover everyone's.
     'core.delegation.view' => ['description' => 'See who is acting for whom', 'roles' => $admin],
     'core.delegation.delete' => ['description' => "End another person's delegation", 'roles' => $admin],

@@ -13,6 +13,8 @@ use App\Modules\Core\Identity\Http\CredentialController;
 use App\Modules\Core\Identity\Http\RequireMfa;
 use App\Modules\Core\Identity\Http\SameOrigin;
 use App\Modules\Core\Identity\Sessions;
+use App\Modules\Core\Organisation\Http\SettingsController;
+use App\Modules\Core\Organisation\Http\UnitController;
 use Illuminate\Support\Facades\Route;
 
 // No middleware: probes send no session, token or tenant.
@@ -57,6 +59,10 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::post('delegations', [DelegationController::class, 'store']);
             Route::delete('delegations/{delegation}', [DelegationController::class, 'destroy']);
 
+            // Every screen needs these to show dates and money.
+            Route::get('settings', [SettingsController::class, 'show']);
+            Route::put('settings', [SettingsController::class, 'update'])->middleware($may('core.settings.update'));
+
             Route::get('audit', [AuditController::class, 'index'])->middleware($may('core.audit.view'));
 
             Route::get('users', [UserController::class, 'index'])->middleware($may('core.assignment.view'));
@@ -71,6 +77,13 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::get('assignments', [AssignmentController::class, 'index'])->middleware($may('core.assignment.view'));
             Route::post('assignments', [AssignmentController::class, 'store'])->middleware($may('core.assignment.create'));
             Route::delete('assignments/{assignment}', [AssignmentController::class, 'destroy'])->middleware($may('core.assignment.delete'));
+
+            Route::whereIn('kind', array_keys(UnitController::KINDS))->group(function () use ($may): void {
+                Route::get('{kind}', [UnitController::class, 'index'])->middleware($may('core.organisation.view'));
+                Route::post('{kind}', [UnitController::class, 'store'])->middleware($may('core.organisation.create'));
+                Route::put('{kind}/{unit}', [UnitController::class, 'update'])->middleware($may('core.organisation.update'));
+                Route::delete('{kind}/{unit}', [UnitController::class, 'destroy'])->middleware($may('core.organisation.delete'));
+            });
         });
     });
 });

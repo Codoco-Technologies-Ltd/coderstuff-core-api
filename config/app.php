@@ -78,6 +78,9 @@ return [
     |
     */
 
+    // The languages the applications are translated into.
+    'locales' => ['en', 'bn'],
+
     'locale' => env('APP_LOCALE', 'en'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
