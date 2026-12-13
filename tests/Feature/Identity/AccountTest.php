@@ -192,7 +192,7 @@ class AccountTest extends IdentityTestCase
         DB::table('memberships')->insert(['tenant_id' => $this->other, 'account_id' => $account, 'login_email' => 'rina@x.test', 'status' => 'active']);
 
         $this->as($this->signIn()['access'], 'GET', '/me/companies')->assertOk()
-            ->assertExactJson(['data' => [['name' => 'Acme', 'host' => 'acme.example.test'], ['name' => 'Other', 'host' => 'other.example.test']]]);
+            ->assertExactJson(['data' => [['id' => $this->acme, 'name' => 'Acme', 'host' => 'acme.example.test'], ['id' => $this->other, 'name' => 'Other', 'host' => 'other.example.test']]]);
     }
 
     private function resetToken(): string

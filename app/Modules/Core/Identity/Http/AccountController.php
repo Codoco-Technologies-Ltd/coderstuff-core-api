@@ -45,7 +45,7 @@ class AccountController
             ->join('domains', fn ($join) => $join->on('domains.tenant_id', '=', 'tenants.id')->where('domains.is_primary', true))
             ->where('memberships.account_id', SignedIn::current()->accountId)->where('memberships.status', 'active')
             ->whereIn('tenants.state', ['trial', 'active', 'past_due', 'grace', 'suspended'])
-            ->orderBy('tenants.name')->get(['tenants.name', 'domains.host'])]);
+            ->orderBy('tenants.name')->get(['tenants.id', 'tenants.name', 'domains.host'])]);
     }
 
     public function sessions(): JsonResponse
