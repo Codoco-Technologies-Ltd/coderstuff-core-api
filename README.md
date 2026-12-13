@@ -1,2 +1,23 @@
 # coderstuff-core-api
-CoderStuff One: Laravel core API
+
+Core API of CoderStuff One (Laravel): identity, tenancy, access, approvals, ERP, Finance, HR, CRM and billing.
+Payroll and attendance are separate services.
+
+## Layout
+`app/Modules/<Module>/` holds each module (`Core`, `Finance`, `Hrm`, `Crm`). A module's `routes.php` is loaded automatically.
+
+## Run
+Start the stack from `coderstuff-infra`, then, in PowerShell from this folder:
+
+```
+docker build --target dev -t coderstuff-core-api:dev .
+docker run --rm -v "${PWD}:/app" coderstuff-core-api:dev composer install
+docker run --rm -v "${PWD}:/app" coderstuff-core-api:dev sh -c "test -f .env || cp .env.example .env; php artisan key:generate"
+docker run --rm -p 127.0.0.1:8000:8000 --network coderstuff_default -v "${PWD}:/app" -e DB_HOST=pgbouncer -e DB_PORT=5432 -e REDIS_HOST=redis -e REDIS_PORT=6379 coderstuff-core-api:dev php artisan serve --host=0.0.0.0 --no-reload
+```
+
+- `GET /health`: the process answers.
+- `GET /ready`: database and Redis answer; `503` if not.
+
+## Checks
+`composer run lint`, `composer run types`, `composer run test`.
