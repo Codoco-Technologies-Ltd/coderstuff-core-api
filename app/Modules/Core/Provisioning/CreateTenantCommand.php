@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Provisioning;
 
+use App\Modules\Core\Identity\Links;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -74,6 +75,16 @@ class CreateTenantCommand extends Command
         }
 
         $this->info("Created {$slug}.".config('tenancy.domain'));
+
+        $accountId = DB::table('memberships')->where('tenant_id', $tenantId)->where('is_owner', true)->value('account_id');
+
+        try {
+            app(Links::class)->invite($tenantId, $accountId);
+            $this->info('Invitation sent to the owner.');
+        } catch (Throwable $e) {
+            report($e);
+            $this->warn('The invitation was not sent. The owner can ask for it with "forgot password".');
+        }
 
         return self::SUCCESS;
     }

@@ -9,11 +9,13 @@
         "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",
         "ext-redis": "*",
+        "firebase/php-jwt": "^7.3",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "open-telemetry/exporter-otlp": "^1.7",
         "open-telemetry/opentelemetry-auto-laravel": "^1.12",
-        "open-telemetry/sdk": "^1.19"
+        "open-telemetry/sdk": "^1.19",
+        "pragmarx/google2fa": "^9.1"
     },
     "require-dev": {
         "larastan/larastan": "^3",

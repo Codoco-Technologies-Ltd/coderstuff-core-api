@@ -13,7 +13,8 @@ class MigrationsTest extends TestCase
 
     public function test_central_migrations_roll_back_and_apply_again(): void
     {
-        $tables = ['tenants', 'domains', 'tenant_state_changes', 'accounts', 'memberships', 'landlord_users', 'provisioning_runs', 'provisioning_steps'];
+        $tables = ['tenants', 'domains', 'tenant_state_changes', 'accounts', 'memberships', 'landlord_users', 'provisioning_runs', 'provisioning_steps',
+            'sessions', 'refresh_tokens', 'mfa_factors', 'recovery_codes', 'one_time_tokens', 'audit_log', 'failed_jobs'];
 
         $this->assertSame(0, Artisan::call('migrate:rollback'));
         foreach ($tables as $table) {

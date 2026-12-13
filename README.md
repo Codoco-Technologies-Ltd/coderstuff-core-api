@@ -42,6 +42,15 @@ default connection is that company's database, and cache keys, file paths, queue
 - Do not use `Redis::` directly for company data, or keep a `Storage::disk()` object across companies.
 - In `run()`, dispatch with braces: `function () { Job::dispatch(); }`.
 
+## Sign-in
+Company addresses serve `/v1` (for example `http://demo.localhost:8088/v1/auth/login`); the endpoints are in
+`app/Modules/Core/routes.php`. Emails are caught by Mailpit at http://mail.localhost:8088.
+Set `JWT_SIGNING_KEY` in `.env` once, from `docker exec core-api php artisan identity:key`.
+
+- `auth:token` on a `tenant` route requires a signed-in member. Put new routes inside the `RequireMfa` group.
+- `SignedIn::current()` gives the account, session and whether they own the company.
+- Changing `JWT_SIGNING_KEY` signs everyone out of their current access token; refresh still works.
+
 ## Add a company
 With the stack and this service running (`docker compose up -d --build`):
 

@@ -15,6 +15,9 @@ services:
       DB_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      MAIL_HOST: mailpit # read it at http://mail.localhost:8088
+      MAIL_PORT: 1025
+      TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16 # Docker's own networks, where Traefik is
       # Telemetry is off unless these are set.
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: core-api

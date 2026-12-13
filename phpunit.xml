@@ -19,7 +19,7 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
+        <env name="CACHE_STORE" value="redis"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <!-- Tests wipe this database, so the name is forced. -->
         <env name="DB_DATABASE" value="central_test" force="true"/>

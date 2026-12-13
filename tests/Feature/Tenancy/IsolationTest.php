@@ -31,9 +31,6 @@ class IsolationTest extends TestCase
     {
         parent::setUp();
 
-        // Real Redis: the array store has no key prefix to get wrong.
-        config(['cache.default' => 'redis']);
-
         $this->a = $this->company('a', 't_test_a');
         $this->b = $this->company('b', 't_test_b');
 
@@ -180,6 +177,7 @@ class IsolationTest extends TestCase
 
         DB::table('tenants')->where('id', $this->a)->update(['state' => 'deleted']);
         Artisan::call('queue:work', ['--once' => true, '--queue' => $queue]);
+        $this->assertSame(1, DB::table('failed_jobs')->where('queue', $queue)->count());
         DB::table('tenants')->where('id', $this->a)->update(['state' => 'active']);
 
         app(Tenancy::class)->run($this->a, fn () => $this->assertSame(1, DB::table('notes')->count()));
