@@ -11,7 +11,7 @@ concurrency:
 jobs:
   php:
     uses: Codoco-Technologies-Ltd/coderstuff-infra/.github/workflows/php-ci.yml@main
-    with: { php-version: "8.5" }
+    with: { php-version: "8.5", extensions: "opentelemetry" }
   secrets:
     uses: Codoco-Technologies-Ltd/coderstuff-infra/.github/workflows/secret-scan.yml@main
   image:

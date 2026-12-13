@@ -6,10 +6,14 @@
     "license": "proprietary",
     "require": {
         "php": "^8.5",
+        "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",
         "ext-redis": "*",
         "laravel/framework": "^13.17",
-        "laravel/tinker": "^3.0"
+        "laravel/tinker": "^3.0",
+        "open-telemetry/exporter-otlp": "^1.7",
+        "open-telemetry/opentelemetry-auto-laravel": "^1.12",
+        "open-telemetry/sdk": "^1.19"
     },
     "require-dev": {
         "larastan/larastan": "^3",
@@ -58,7 +62,8 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
-            "php-http/discovery": true
+            "php-http/discovery": true,
+            "tbachert/spi": true
         }
     },
     "minimum-stability": "stable",

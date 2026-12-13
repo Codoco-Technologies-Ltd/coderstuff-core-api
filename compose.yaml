@@ -1,0 +1,29 @@
+# Runs the API image on the local stack's network: start coderstuff-infra first.
+# Reached at http://api.localhost:8088 through Traefik. Local development only.
+name: coderstuff-core-api
+services:
+  core-api:
+    build: { context: ., target: app }
+    container_name: core-api
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env # for APP_KEY
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr # also exported to Loki by the OpenTelemetry Laravel package
+      DB_HOST: pgbouncer
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Telemetry is off unless these are set.
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: core-api
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none # request metrics come from Traefik
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_TIMEOUT: 2000 # never hold a request up for telemetry
+    networks: [stack]
+networks:
+  stack: { external: true, name: coderstuff_default }
