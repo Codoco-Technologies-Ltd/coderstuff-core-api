@@ -10,6 +10,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use stdClass;
 
 /** A company's roles. The built-in ones are read-only: copy one to change it. */
 class RoleController
@@ -33,7 +34,7 @@ class RoleController
                 return [
                     ...(array) $role,
                     'permissions' => ($permissions[$role->id] ?? collect())
-                        ->map(fn (object $row): array => ['permission' => $row->permission, 'scope' => $row->scope])->values(),
+                        ->map(fn (stdClass $row): array => ['permission' => $row->permission, 'scope' => $row->scope])->values(),
                 ];
             })]);
     }
@@ -61,7 +62,7 @@ class RoleController
             $found = $this->custom($role);
             $this->requireFreeName($name, $role);
             $before = DB::table('core.role_permissions')->where('role_id', $role)->get(['permission', 'scope'])
-                ->map(fn (object $row): array => (array) $row)->all();
+                ->map(fn (stdClass $row): array => (array) $row)->all();
             // Only what is new or changed: keeping or removing needs no more than the right to edit roles.
             $added = array_filter($permissions, fn (array $row): bool => ! in_array($row, $before, false));
             $this->requireHeld(array_map(fn (array $row): object => (object) $row, $added));
