@@ -99,8 +99,12 @@ class MfaTest extends IdentityTestCase
                 $this->login(extra: ['password' => 'wrong'], company: $company)->assertStatus(422);
             }
         }
-        // A third way to name the same person at the first company.
-        $this->login('E-7')->assertStatus(429);
+        // A third way to name the same person. Refused like a wrong password, so it says nothing about who exists.
+        $this->login('E-7')->assertStatus(422)->assertJsonPath('code', 'invalid_credentials');
+
+        // Whoever did the guessing cannot lock the person out from their own address.
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        $this->login('E-7')->assertOk();
     }
 
     public function test_an_owner_must_set_it_up_before_anything_else(): void

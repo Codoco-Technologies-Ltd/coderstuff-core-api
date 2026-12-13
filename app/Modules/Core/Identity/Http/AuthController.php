@@ -50,13 +50,12 @@ class AuthController
             ->whereRaw($matches, [$value])
             ->first(['accounts.id', 'accounts.password_hash']);
 
-        // And per person, or each extra company and identifier would give the same password more guesses.
-        if ($account !== null) {
-            Attempts::take("login-account:{$account->id}", 10);
-        }
-
         // Checked even for nobody, so an unknown identifier takes as long as a wrong password.
         $right = Hash::check($input['password'], $account->password_hash ?? $this->decoy());
+        // Also per person and caller, or each extra company and identifier would give that caller more guesses. Refused
+        // like a wrong password so it says nothing about who exists; by caller so outsiders cannot lock anyone out.
+        $mine = $account === null ? null : "login-account:{$account->id}:{$request->ip()}";
+        $right = ($mine === null || Attempts::allow($mine, 10)) && $right;
         $member = $right && $account !== null ? $this->identity->member($account->id) : null;
 
         if ($member === null) {
@@ -65,7 +64,7 @@ class AuthController
         }
 
         Attempts::clear($key);
-        Attempts::clear("login-account:{$member->account_id}");
+        Attempts::clear("login-account:{$member->account_id}:{$request->ip()}");
 
         if ($this->mfa->enabled($member->account_id)) {
             return new JsonResponse([

@@ -6,8 +6,8 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Attempt limits per person or identifier. One person's password and codes work at every company they belong to,
- * so these counters are shared: the `attempts` store is not split per company.
+ * Attempt limits. The `attempts` store is not split per company, because one person's password and codes work at every
+ * company they belong to. A key that should stay inside one company names it.
  */
 class Attempts
 {

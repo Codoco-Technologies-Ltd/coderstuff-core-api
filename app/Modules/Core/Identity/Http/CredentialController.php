@@ -40,7 +40,7 @@ class CredentialController
             ->first(['accounts.id', 'accounts.email', 'accounts.email_verified_at', 'accounts.password_hash', 'memberships.status']);
         $tenantId = $this->identity->tenantId();
         // At most three emails a quarter hour to one address; the answer does not change.
-        $allowed = Attempts::allow('forgot:'.Identity::hash($email), 3);
+        $allowed = Attempts::allow("forgot:{$tenantId}:".Identity::hash($email), 3);
         $member = $allowed ? $member : null;
 
         if ($member !== null && $member->status === 'invited' && $member->password_hash === null) {

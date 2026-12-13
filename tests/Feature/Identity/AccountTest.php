@@ -126,6 +126,18 @@ class AccountTest extends IdentityTestCase
         Mail::assertSent(ResetPasswordMail::class, 3);
     }
 
+    public function test_another_company_cannot_use_up_a_persons_reset_emails(): void
+    {
+        $this->person($this->acme);
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson($this->url('/auth/password/forgot', 'other'), ['identifier' => 'rina@x.test'])->assertStatus(202);
+        }
+
+        $this->postJson($this->url('/auth/password/forgot'), ['identifier' => 'rina@x.test'])->assertStatus(202);
+
+        Mail::assertSent(ResetPasswordMail::class, 1);
+    }
+
     public function test_changing_the_password_ends_the_other_sessions(): void
     {
         $this->person($this->acme);
