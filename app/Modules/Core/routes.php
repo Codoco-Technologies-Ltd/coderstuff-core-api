@@ -4,6 +4,7 @@ use App\Modules\Core\Access\Http\AssignmentController;
 use App\Modules\Core\Access\Http\DelegationController;
 use App\Modules\Core\Access\Http\RequirePermission;
 use App\Modules\Core\Access\Http\RoleController;
+use App\Modules\Core\Access\Http\UserController;
 use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Http\HealthController;
 use App\Modules\Core\Identity\Http\AccountController;
@@ -50,12 +51,17 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::post('auth/password/change', [CredentialController::class, 'change']);
 
             $may = fn (string $permission): string => RequirePermission::class.":{$permission}";
+            Route::get('me/permissions', [UserController::class, 'mine']);
             // Open to every member: each lends only what they hold.
             Route::get('delegations', [DelegationController::class, 'index']);
             Route::post('delegations', [DelegationController::class, 'store']);
             Route::delete('delegations/{delegation}', [DelegationController::class, 'destroy']);
 
             Route::get('audit', [AuditController::class, 'index'])->middleware($may('core.audit.view'));
+
+            Route::get('users', [UserController::class, 'index'])->middleware($may('core.assignment.view'));
+            Route::get('users/{user}', [UserController::class, 'show'])->middleware($may('core.assignment.view'));
+            Route::get('access/explain', [UserController::class, 'explain'])->middleware($may('core.assignment.view'));
 
             Route::get('permissions', [RoleController::class, 'permissions'])->middleware($may('core.role.view'));
             Route::get('roles', [RoleController::class, 'index'])->middleware($may('core.role.view'));

@@ -327,6 +327,93 @@ class AccessTest extends TestCase
         $this->assertContains($admin['email'], array_column(array_column($rows, 'actor'), 'name'));
     }
 
+    public function test_people_are_listed_searched_and_filtered(): void
+    {
+        $admin = $this->member('admin');
+        $manager = $this->member('manager');
+        $list = fn (string $query = '') => $this->as($admin['token'], 'GET', "/users{$query}")->assertOk()->json('data');
+        $emails = fn (string $query = '') => array_column($list($query), 'sign_in');
+
+        $this->assertContains('owner@acme.test', $emails());
+        $this->assertSame([$manager['email']], $emails("?search={$manager['email']}"));
+        $this->assertSame([], $emails('?search=%25'));
+        $this->assertSame([$manager['email']], $emails('?role='.$this->system('manager')));
+        $this->assertSame(['owner@acme.test'], $emails('?role='.$this->system('owner')));
+        $this->assertSame(array_reverse($emails('?sort=name')), $emails('?sort=-name'));
+        $row = $list("?search={$manager['email']}")[0];
+        $this->assertSame([['id' => $this->system('manager'), 'name' => 'Manager']], $row['roles']);
+        $this->assertFalse($row['is_owner']);
+
+        $this->in(fn () => DB::table('core.users')->where('id', $manager['user'])->update(['status' => 'suspended']));
+        $this->assertNotContains($manager['email'], $emails());
+        $this->assertSame([$manager['email']], $emails('?status=suspended'));
+        $this->assertContains($manager['email'], $emails('?status=all'));
+        $this->assertSame('suspended', $this->as($admin['token'], 'GET', "/users/{$manager['user']}")->assertOk()->json('status'));
+        $this->as($admin['token'], 'GET', '/users/0190a000-0000-7000-8000-000000000001')->assertNotFound();
+
+        $nobody = $this->member()['token'];
+        foreach (['/users', "/users/{$manager['user']}", "/access/explain?user_id={$manager['user']}&permission=core.role.view"] as $path) {
+            $this->as($nobody, 'GET', $path)->assertForbidden();
+        }
+    }
+
+    public function test_an_answer_says_why_someone_may_or_may_not(): void
+    {
+        $admin = $this->member('admin')['token'];
+        $person = $this->member('manager');
+        $explain = fn (string $permission, ?string $user = null) => $this->as($admin, 'GET', '/access/explain?user_id='.($user ?? $person['user'])."&permission={$permission}")->assertOk()->json();
+
+        $no = $explain('core.assignment.create');
+        $this->assertSame(['no', null, []], [$no['allowed'], $no['reason'], $no['ways']]);
+        $this->assertSame(['Admin', 'Owner'], $no['roles']);
+
+        $some = $explain('hrm.employee.view');
+        $this->assertSame('some', $some['allowed']);
+        $this->assertSame([['via' => 'role', 'name' => 'Manager', 'scope' => 'reports', 'units' => [], 'until' => null]], $some['ways']);
+
+        $this->assign($person['user'], $this->system('admin'));
+        $this->assertSame('yes', $explain('core.assignment.create')['allowed']);
+
+        $lender = $this->member('hr');
+        $borrower = $this->member();
+        $this->lent($lender['user'], $borrower['user']);
+        $this->in(fn () => DB::table('core.role_permissions')->updateOrInsert(['role_id' => $this->system('hr'), 'permission' => 'hrm.employee.view'], ['scope' => 'tenant']));
+        $borrowed = $explain('hrm.employee.view', $borrower['user']);
+        $this->assertSame(['some', 'delegation', $lender['email']], [$borrowed['allowed'], $borrowed['ways'][0]['via'], $borrowed['ways'][0]['name']]);
+
+        $owner = $this->in(fn () => DB::table('core.users')->where('account_id', DB::connection('pgsql')->table('accounts')->where('email', 'owner@acme.test')->value('id'))->value('id'));
+        $this->assertSame(['yes', 'owner'], [($answer = $explain('core.role.delete', $owner))['allowed'], $answer['ways'][0]['via']]);
+
+        $this->in(fn () => DB::table('core.users')->where('id', $person['user'])->update(['status' => 'suspended']));
+        $this->assertSame(['no', 'suspended'], [($answer = $explain('core.assignment.create'))['allowed'], $answer['reason']]);
+        $this->as($admin, 'GET', "/access/explain?user_id={$person['user']}&permission=no.such.thing")->assertUnprocessable();
+    }
+
+    public function test_the_signed_in_person_learns_what_they_may_open(): void
+    {
+        $held = fn (string $token) => $this->as($token, 'GET', '/me/permissions')->assertOk()->json('data');
+
+        $this->assertSame([], $held($this->member('manager')['token']));
+        $this->assertContains('core.audit.view', $held($this->member('auditor')['token']));
+        $this->assertNotContains('core.role.create', $held($this->member('auditor')['token']));
+        $this->assertContains('core.role.create', $held($this->owner()['token']));
+    }
+
+    public function test_the_audit_log_names_what_it_points_at(): void
+    {
+        $admin = $this->member('admin')['token'];
+        $person = $this->member();
+        $role = $this->system('admin');
+        $this->as($admin, 'POST', '/assignments', ['user_id' => $person['user'], 'role_id' => $role])->assertCreated();
+
+        $names = $this->as($admin, 'GET', '/audit?action=assignment')->assertOk()->json('names');
+
+        $this->assertSame($person['email'], $names[$person['user']]);
+        $this->assertSame('Admin', $names[$role]);
+        $listed = $this->as($admin, 'GET', "/assignments?user_id={$person['user']}")->assertOk()->json('data.0');
+        $this->assertNotEmpty($listed['granted_by_name']);
+    }
+
     private function lent(string $from, string $to): string
     {
         return (string) $this->in(fn () => DB::table('core.delegations')->insertGetId([

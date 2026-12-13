@@ -23,9 +23,10 @@ class AssignmentController
         return new JsonResponse(DB::table('core.role_assignments as a')
             ->join('core.users as u', 'u.id', '=', 'a.user_id')
             ->join('core.roles as r', 'r.id', '=', 'a.role_id')
+            ->leftJoin('core.users as g', 'g.id', '=', 'a.granted_by')
             ->when($input['user_id'] ?? null, fn ($query, string $user) => $query->where('a.user_id', $user))
             ->orderBy('u.name')->orderBy('a.id')
-            ->select(['a.id', 'a.user_id', 'u.name as user', 'a.role_id', 'r.name as role', 'a.units', 'a.expires_at', 'a.reason'])
+            ->select(['a.id', 'a.user_id', 'u.name as user', 'a.role_id', 'r.name as role', 'a.units', 'a.expires_at', 'a.reason', 'g.name as granted_by_name'])
             ->paginate(50)
             ->through(function (object $row): array {
                 /** @var object{units: string, expires_at: ?string} $row */

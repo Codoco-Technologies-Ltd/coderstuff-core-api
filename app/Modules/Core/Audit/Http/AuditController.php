@@ -6,6 +6,7 @@ use App\Modules\Core\Identity\Identity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -49,7 +50,7 @@ class AuditController
         // The accounts live in another database, so names come from the company's own list of users.
         $names = DB::table('core.users')->whereIn('account_id', $page->getCollection()->pluck('actor_id')->filter()->unique()->values())->pluck('name', 'account_id');
 
-        return new JsonResponse($page->through(function (object $row) use ($names): array {
+        return new JsonResponse(['names' => (object) $this->names($page->getCollection())] + $page->through(function (object $row) use ($names): array {
             /** @var object{id: int, created_at: string, actor_type: string, actor_id: ?string, on_behalf_of: ?string, action: string, target: ?string, before: ?string, after: ?string, ip: ?string} $row */
             return [
                 'id' => $row->id,
@@ -62,6 +63,21 @@ class AuditController
                 'after' => $row->after === null ? null : json_decode($row->after, true),
                 'ip' => $row->ip,
             ];
-        }));
+        })->toArray());
+    }
+
+    /**
+     * Names for the ids an entry points at, so that a reader sees people and roles rather than numbers.
+     *
+     * @param  Collection<int, mixed>  $entries
+     * @return array<string, string>
+     */
+    private function names(Collection $entries): array
+    {
+        preg_match_all('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/', (string) json_encode($entries), $found);
+        $ids = array_values(array_unique($found[0]));
+
+        return DB::table('core.users')->whereIn('id', $ids)->pluck('name', 'id')
+            ->union(DB::table('core.roles')->whereIn('id', $ids)->pluck('name', 'id'))->all();
     }
 }

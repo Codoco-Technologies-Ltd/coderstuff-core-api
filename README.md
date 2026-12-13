@@ -44,6 +44,10 @@ start with them in its own `permissions.php`; provisioning and `tenants:migrate`
 Endpoints: `/v1/permissions`, `/v1/roles`, `/v1/assignments`. They need the permission company-wide, and nobody can give
 what they do not hold, wider or for longer.
 
+For the screens (`core.assignment.view`): `/v1/users` (search, role, status, sort), `/v1/users/{id}` and
+`/v1/access/explain?user_id&permission`, which says whether and why. `/v1/me/permissions` lists what the signed-in
+person holds company-wide; it only decides what menus show.
+
 Records and lists go through Cerbos with the rules in `policies/` (one file per resource). `Access\Policy::allows()` checks
 one record, `allowsChange()` an edit, `filter()` narrows a query to the same records. A record sends `person_id`,
 `department_id`, `branch_id`, `company_id` and what its rules read. Write what protects a record into the **allow**
