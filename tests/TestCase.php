@@ -9,6 +9,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['cache.stores.attempts.prefix' => 'test-'.bin2hex(random_bytes(6)).':']);
 
         // Throwaway keys per run: no key is committed, and CI has no .env.
         config([

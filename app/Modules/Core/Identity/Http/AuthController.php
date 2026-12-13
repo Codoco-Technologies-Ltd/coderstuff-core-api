@@ -13,7 +13,6 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use stdClass;
 
 class AuthController
@@ -36,7 +35,7 @@ class AuthController
             'client' => ['nullable', 'in:web,mobile'],
         ]);
         [$column, $value] = Identity::identify($input['identifier']);
-        $key = 'login:'.Identity::hash("{$column}:{$value}");
+        $key = 'login:'.$this->identity->tenantId().':'.Identity::hash("{$column}:{$value}");
         Attempts::take($key);
 
         // Written out so that no input can become part of the SQL.
@@ -51,6 +50,11 @@ class AuthController
             ->whereRaw($matches, [$value])
             ->first(['accounts.id', 'accounts.password_hash']);
 
+        // And per person, or each extra company and identifier would give the same password more guesses.
+        if ($account !== null) {
+            Attempts::take("login-account:{$account->id}", 10);
+        }
+
         // Checked even for nobody, so an unknown identifier takes as long as a wrong password.
         $right = Hash::check($input['password'], $account->password_hash ?? $this->decoy());
         $member = $right && $account !== null ? $this->identity->member($account->id) : null;
@@ -60,7 +64,8 @@ class AuthController
             abort(Problem::response(422, 'invalid_credentials', 'refused'));
         }
 
-        RateLimiter::clear($key);
+        Attempts::clear($key);
+        Attempts::clear("login-account:{$member->account_id}");
 
         if ($this->mfa->enabled($member->account_id)) {
             return new JsonResponse([
@@ -94,7 +99,7 @@ class AuthController
             abort(Problem::response(422, 'invalid_code', 'bad_code'));
         }
 
-        RateLimiter::clear($key);
+        Attempts::clear($key);
 
         return $this->signedIn($request, $this->sessions->start($member->account_id, $request), false);
     }

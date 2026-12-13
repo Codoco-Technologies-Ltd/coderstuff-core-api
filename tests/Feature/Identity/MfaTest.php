@@ -74,6 +74,35 @@ class MfaTest extends IdentityTestCase
         $this->as($this->signIn('karim@x.test')['access'], 'POST', '/me/mfa', ['password' => self::PASSWORD])->assertOk();
     }
 
+    public function test_another_company_gives_no_extra_guesses(): void
+    {
+        $account = $this->person($this->acme, membership: ['employee_code' => 'E-7']);
+        DB::table('memberships')->insert(['tenant_id' => $this->other, 'account_id' => $account, 'login_email' => 'rina@x.test', 'status' => 'active']);
+        $secret = $this->enrol($this->signIn()['access'])['secret'];
+        $answer = fn (string $company, string $code) => $this->postJson($this->url('/auth/mfa', $company), [
+            'challenge' => $this->login(company: $company)->json('challenge'), 'code' => $code,
+        ]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $answer('acme', '000000')->assertStatus(422);
+        }
+        $answer('other', $this->code($secret))->assertStatus(429);
+    }
+
+    public function test_password_guesses_are_counted_per_person_across_companies(): void
+    {
+        $account = $this->person($this->acme, membership: ['employee_code' => 'E-7']);
+        DB::table('memberships')->insert(['tenant_id' => $this->other, 'account_id' => $account, 'login_email' => 'rina@x.test', 'status' => 'active']);
+
+        foreach (['acme', 'other'] as $company) {
+            for ($i = 0; $i < 5; $i++) {
+                $this->login(extra: ['password' => 'wrong'], company: $company)->assertStatus(422);
+            }
+        }
+        // A third way to name the same person at the first company.
+        $this->login('E-7')->assertStatus(429);
+    }
+
     public function test_an_owner_must_set_it_up_before_anything_else(): void
     {
         $this->person($this->acme, membership: ['is_owner' => true]);

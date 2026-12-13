@@ -39,6 +39,13 @@ return [
             'serialize' => false,
         ],
 
+        // Sign-in attempt counters. A fixed prefix, so switching company does not give a person new guesses.
+        'attempts' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
+            'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-').'attempts:',
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_CACHE_CONNECTION'),

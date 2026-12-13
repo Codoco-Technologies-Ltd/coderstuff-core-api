@@ -2,14 +2,13 @@
 
 namespace Tests\Feature\Identity;
 
+use App\Modules\Core\Identity\Http\Attempts;
 use App\Modules\Core\Identity\Links;
 use App\Modules\Core\Identity\Mail\InvitationMail;
 use App\Modules\Core\Identity\Mail\ResetPasswordMail;
-use App\Modules\Core\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\RateLimiter;
 
 class AccountTest extends IdentityTestCase
 {
@@ -110,8 +109,7 @@ class AccountTest extends IdentityTestCase
         }
         $accept(self::PASSWORD)->assertStatus(429);
 
-        // The counter lives in this company's part of the cache.
-        app(Tenancy::class)->run($this->acme, fn () => RateLimiter::clear("accept:{$account}"));
+        Attempts::clear("accept:{$account}");
         $accept(self::PASSWORD)->assertNoContent();
         // A company typed this address, so accepting with an existing password proves nothing about it.
         $this->assertNull(DB::table('accounts')->where('id', $account)->value('email_verified_at'));
