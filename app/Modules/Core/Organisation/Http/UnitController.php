@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Organisation\Http;
 
 use App\Modules\Core\Access\Http\ChangesAccess;
+use App\Modules\Core\Forms\FieldSet;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Organisation\IsoCode;
 use App\Modules\Core\Organisation\Units;
@@ -30,7 +31,8 @@ class UnitController
         return new JsonResponse(DB::table($this->table($kind))
             ->when($kind !== 'companies' ? $input['company_id'] ?? null : null, fn (Builder $q, string $id) => $q->where('company_id', $id))
             ->when($input['search'] ?? null, fn (Builder $q, string $text) => $q->where('name', 'ilike', '%'.addcslashes($text, '%_\\').'%'))
-            ->orderBy('name')->orderBy('id')->paginate(100));
+            ->orderBy('name')->orderBy('id')->paginate(100)
+            ->through(fn (object $row): array => $this->read((array) $row)));
     }
 
     public function store(Request $request, string $kind): JsonResponse
@@ -42,7 +44,8 @@ class UnitController
                 $this->lockCompany($data['company_id']);
             }
             $this->requireParent($data['company_id'] ?? '', $data['parent_id'] ?? null);
-            $id = (string) DB::table($this->table($kind))->insertGetId($data);
+            $data['custom_fields'] = $this->customFields($kind, $data['custom_fields'] ?? []);
+            $id = (string) DB::table($this->table($kind))->insertGetId($this->row($data));
             $this->audit(self::KINDS[$kind].'.created', $id, after: $data);
 
             return new JsonResponse(['id' => $id], 201);
@@ -60,9 +63,12 @@ class UnitController
             if ($company !== null) {
                 $this->lockCompany($company);
             }
-            $before = (array) $this->find($this->table($kind), $unit);
+            $before = $this->read((array) $this->find($this->table($kind), $unit));
             $this->requireParent((string) $company, $data['parent_id'] ?? null, $unit);
-            DB::table($this->table($kind))->where('id', $unit)->update([...$data, 'updated_at' => now()]);
+            if (isset($data['custom_fields'])) {
+                $data['custom_fields'] = $this->customFields($kind, $data['custom_fields'], (array) $before['custom_fields']);
+            }
+            DB::table($this->table($kind))->where('id', $unit)->update([...$this->row($data), 'updated_at' => now()]);
             $this->audit(self::KINDS[$kind].'.updated', $unit, array_intersect_key($before, $data), $data);
 
             return response()->noContent();
@@ -107,6 +113,39 @@ class UnitController
         }
     }
 
+    /**
+     * @param  array<mixed>  $input
+     * @param  array<mixed>  $stored
+     * @return array<string, mixed>
+     */
+    private function customFields(string $kind, array $input, array $stored = []): array
+    {
+        $fields = DB::table('core.forms')->where('entity', self::KINDS[$kind])->value('fields');
+        $fields = $fields === null ? [] : json_decode((string) $fields, true);
+        // A client sends back what it read: values of fields since removed are dropped, not refused.
+        $input = array_diff_key($input, array_diff_key($stored, array_column($fields, null, 'key')));
+
+        return FieldSet::validate($fields, $input, 'custom_fields');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed> as the database takes it
+     */
+    private function row(array $data): array
+    {
+        return isset($data['custom_fields']) ? [...$data, 'custom_fields' => json_encode((object) $data['custom_fields'])] : $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function read(array $row): array
+    {
+        return [...$row, 'custom_fields' => (object) json_decode((string) $row['custom_fields'], true)];
+    }
+
     private function table(string $kind): string
     {
         return Units::TABLES[self::KINDS[$kind]];
@@ -139,7 +178,8 @@ class UnitController
     /** @return array<string, mixed> */
     private function input(Request $request, string $kind, bool $new): array
     {
-        $rules = ['name' => ['required', 'string', 'max:200'], 'is_active' => ['boolean']];
+        // Custom fields stay as they are unless sent; sent, they are the whole set.
+        $rules = ['name' => ['required', 'string', 'max:200'], 'is_active' => ['boolean'], 'custom_fields' => ['sometimes', 'array']];
         $rules += match ($kind) {
             'companies' => [
                 'legal_name' => ['nullable', 'string', 'max:200'],

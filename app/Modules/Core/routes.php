@@ -7,6 +7,8 @@ use App\Modules\Core\Access\Http\RoleController;
 use App\Modules\Core\Access\Http\UserController;
 use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Files\Http\FileController;
+use App\Modules\Core\Forms\Http\FormController;
+use App\Modules\Core\Forms\Http\SubmissionController;
 use App\Modules\Core\Http\HealthController;
 use App\Modules\Core\Identity\Http\AccountController;
 use App\Modules\Core\Identity\Http\AuthController;
@@ -66,6 +68,17 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::post('files', [FileController::class, 'store'])->middleware('throttle:30,1');
             Route::get('files/{file}/link', [FileController::class, 'link']);
             Route::delete('files/{file}', [FileController::class, 'destroy']);
+
+            // Every member reads the definitions and sends forms; the rest takes a permission.
+            Route::get('forms', [FormController::class, 'index']);
+            Route::get('forms/{form}', [FormController::class, 'show']);
+            Route::post('forms', [FormController::class, 'store'])->middleware($may('core.form.create'));
+            Route::put('forms/{form}', [FormController::class, 'update'])->middleware($may('core.form.update'));
+            Route::delete('forms/{form}', [FormController::class, 'destroy'])->middleware($may('core.form.delete'));
+            Route::post('forms/{form}/submissions', [SubmissionController::class, 'store'])->middleware('throttle:30,1,forms');
+            Route::get('forms/{form}/submissions', [SubmissionController::class, 'index'])->middleware($may('core.submission.view'));
+            Route::get('forms/{form}/submissions/{submission}/files/{file}/link', [SubmissionController::class, 'file'])
+                ->middleware($may('core.submission.view'));
 
             // Every screen needs these to show dates and money.
             Route::get('settings', [SettingsController::class, 'show']);

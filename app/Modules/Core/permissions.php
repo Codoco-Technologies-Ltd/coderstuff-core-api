@@ -18,6 +18,10 @@ return [
     'core.organisation.create' => ['description' => 'Add companies, branches and departments', 'roles' => $admin],
     'core.organisation.update' => ['description' => 'Change companies, branches and departments', 'roles' => $admin],
     'core.organisation.delete' => ['description' => 'Remove companies, branches and departments', 'roles' => $admin],
+    'core.form.create' => ['description' => 'Add forms and custom fields', 'roles' => $admin],
+    'core.form.update' => ['description' => 'Change forms and custom fields', 'roles' => $admin],
+    'core.form.delete' => ['description' => 'Remove forms and custom fields', 'roles' => $admin],
+    'core.submission.view' => ['description' => 'Read filled-in forms and their files', 'roles' => $admin + ['hr' => 'tenant']],
     'core.settings.update' => ['description' => 'Change language, time zone, currency and calendar settings', 'roles' => $admin],
     // Anyone lends and ends their own; these cover everyone's.
     'core.delegation.view' => ['description' => 'See who is acting for whom', 'roles' => $admin],

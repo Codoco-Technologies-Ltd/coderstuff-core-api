@@ -9,6 +9,7 @@ use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Identity\SignedIn;
 use App\Modules\Core\Tenancy\Tenancy;
 use Closure;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -84,6 +85,13 @@ class FileController
     public function link(string $file): JsonResponse
     {
         $this->own($file);
+
+        return $this->linkTo($file);
+    }
+
+    /** For a module that has decided this person may have the file. */
+    public function linkTo(string $file): JsonResponse
+    {
         $until = now()->addMinutes(config('files.link_minutes'));
 
         return new JsonResponse([
@@ -110,11 +118,18 @@ class FileController
 
     public function destroy(string $file): Response
     {
-        DB::transaction(function () use ($file): void {
-            $found = $this->own($file);
-            DB::table('core.files')->where('id', $file)->delete();
-            $this->audit('file.deleted', $file, ['name' => $found->name]);
-        });
+        try {
+            DB::transaction(function () use ($file): void {
+                $found = $this->own($file);
+                DB::table('core.files')->where('id', $file)->delete();
+                $this->audit('file.deleted', $file, ['name' => $found->name]);
+            });
+        } catch (QueryException $refused) {
+            // A record still points at it.
+            abort_if($refused->getCode() === '23503', Problem::response(409, 'in_use', 'in_use'));
+
+            throw $refused;
+        }
         // After the row: a left-over object costs space, a row without one breaks a page.
         Storage::disk('files')->delete("files/{$file}");
 
