@@ -79,6 +79,16 @@ of the same company. What something still belongs to, or a role assignment names
 currency, first day of the week (1 Monday to 7 Sunday) and first month of the fiscal year. Each company keeps its own
 currency and each branch its own time zone.
 
+## Files
+`POST /v1/files` (field `file`) takes documents and pictures up to 20 MB (`config/files.php`), scans them with ClamAV and
+stores them under the company's folder. Nothing is stored unscanned: with no scanner the answer is 503. Only the uploader
+reaches a file here: `GET /v1/files/{id}/link` gives a 5-minute signed address that always downloads, and
+`DELETE /v1/files/{id}` removes it. A module that attaches a file to a record checks who may see it and gives its own
+link.
+
+Set `FILES_DRIVER=s3` and the `AWS_*` values wherever the application runs in containers: the default folder is inside
+the container. The key must be allowed to create the bucket, or create it first.
+
 ## Companies (tenants)
 Routes with the `tenant` middleware pick the company from the address (`domains` table) and nothing else. Inside it the
 default connection is that company's database, and cache keys, file paths, queued jobs, logs and traces carry its ID.

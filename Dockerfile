@@ -1,6 +1,7 @@
 FROM dunglas/frankenphp:1.14.1-php8.5-alpine AS base
 RUN install-php-extensions pdo_pgsql redis pcntl intl opcache zip opentelemetry-1.5.0
 WORKDIR /app
+COPY docker/php.ini /usr/local/etc/php/conf.d/app.ini
 
 # Tools for local work and dependency installs.
 FROM base AS dev

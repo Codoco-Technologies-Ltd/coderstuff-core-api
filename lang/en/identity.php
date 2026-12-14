@@ -6,6 +6,8 @@ return [
     'system_role' => 'Built-in roles cannot be changed. Copy one instead.',
     'role_in_use' => 'People still hold this role.',
     'already_assigned' => 'This person already has this role.',
+    'infected' => 'This file was refused: it holds a virus or other harmful content.',
+    'scan_unavailable' => 'Files cannot be checked for viruses right now. Try again later.',
     'name_taken' => 'A role with this name exists.',
     'no_such_user' => 'There is no such active person.',
     'no_such_role' => 'There is no such role.',

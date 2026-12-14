@@ -6,6 +6,7 @@ use App\Modules\Core\Access\Http\RequirePermission;
 use App\Modules\Core\Access\Http\RoleController;
 use App\Modules\Core\Access\Http\UserController;
 use App\Modules\Core\Audit\Http\AuditController;
+use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Http\HealthController;
 use App\Modules\Core\Identity\Http\AccountController;
 use App\Modules\Core\Identity\Http\AuthController;
@@ -36,6 +37,9 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
         });
     });
 
+    // A browser follows this with no token: the signature in the address is the permission.
+    Route::get('files/{file}/download', [FileController::class, 'download'])->middleware('signed:relative')->name('files.download');
+
     Route::middleware('auth:token')->group(function (): void {
         // Open to an owner who has not yet set up two-step sign-in.
         Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -58,6 +62,10 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::get('delegations', [DelegationController::class, 'index']);
             Route::post('delegations', [DelegationController::class, 'store']);
             Route::delete('delegations/{delegation}', [DelegationController::class, 'destroy']);
+
+            Route::post('files', [FileController::class, 'store'])->middleware('throttle:30,1');
+            Route::get('files/{file}/link', [FileController::class, 'link']);
+            Route::delete('files/{file}', [FileController::class, 'destroy']);
 
             // Every screen needs these to show dates and money.
             Route::get('settings', [SettingsController::class, 'show']);

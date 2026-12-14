@@ -17,6 +17,12 @@ services:
       REDIS_PORT: 6379
       MAIL_HOST: mailpit # read it at http://mail.localhost:8088
       MAIL_PORT: 1025
+      FILES_DRIVER: s3
+      AWS_ENDPOINT: http://storage:8333
+      AWS_ACCESS_KEY_ID: coderstuff
+      AWS_SECRET_ACCESS_KEY: localdev-secret
+      AWS_BUCKET: files
+      CLAMAV_HOST: clamav
       TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16 # Docker's own networks, where Traefik is
       # Telemetry is off unless these are set.
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
