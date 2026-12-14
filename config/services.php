@@ -14,6 +14,11 @@ return [
     |
     */
 
+    // Services allowed to call the internal API: the Ed25519 public key (base64) each signs its requests with.
+    'internal' => [
+        'notification' => ['public_key' => env('SERVICE_NOTIFICATION_PUBLIC_KEY')],
+    ],
+
     // Events between services.
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),

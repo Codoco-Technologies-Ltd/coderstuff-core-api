@@ -85,7 +85,7 @@ class Approvals
                     'pipeline_id' => $pipeline->id, 'pipeline_version' => $pipeline->version, 'steps' => $pipeline->steps,
                 ]);
                 $this->record($id, 0, 'submit', $requester);
-                $this->start($id, 0, $steps[0], $requester);
+                $this->start($id, $type, 0, $steps[0], $requester);
 
                 return $id;
             });
@@ -136,7 +136,7 @@ class Approvals
             }
 
             isset($steps[$step + 1])
-                ? $this->start($requestId, $step + 1, $steps[$step + 1], $request->requested_by)
+                ? $this->start($requestId, $request->type, $step + 1, $steps[$step + 1], $request->requested_by)
                 : $this->finish($request, 'approved');
         });
     }
@@ -229,6 +229,7 @@ class Approvals
                 );
                 DB::table('core.approval_requests')->where('id', $request->id)->update(['escalate_at' => null, 'updated_at' => now()]);
                 $this->record($request->id, $step, 'escalate', null);
+                $this->assigned($request->id, $request->type, $step, $to, $request->requested_by, true);
             });
         }
 
@@ -312,7 +313,7 @@ class Approvals
     }
 
     /** @param  Step  $step */
-    private function start(string $requestId, int $index, array $step, string $requester): void
+    private function start(string $requestId, string $type, int $index, array $step, string $requester): void
     {
         $people = $this->people($step['approvers'], $requester);
         DB::table('core.approval_assignments')->insert(array_map(
@@ -322,6 +323,20 @@ class Approvals
             'current_step' => $index, 'updated_at' => now(),
             // With nobody to ask there is nothing to wait for.
             'escalate_at' => isset($step['escalate_after_hours']) ? now()->addHours($people === [] ? 0 : $step['escalate_after_hours']) : null,
+        ]);
+        $this->assigned($requestId, $type, $index, $people, $requester, false);
+    }
+
+    /** @param  list<string>  $people */
+    private function assigned(string $requestId, string $type, int $step, array $people, string $requester, bool $escalated): void
+    {
+        if ($people === []) {
+            return;
+        }
+
+        Outbox::record('approval.assigned', 1, [
+            'request_id' => $requestId, 'request_type' => $type, 'step' => $step, 'user_ids' => $people,
+            'requested_by' => $requester, 'escalated' => $escalated,
         ]);
     }
 
@@ -341,7 +356,7 @@ class Approvals
             ->where('escalated', false)->whereNull('decided_at')->whereIn('user_id', $eligible)->exists();
     }
 
-    /** @param  object{id: string, type: string, subject_type: ?string, subject_id: ?string}  $request */
+    /** @param  object{id: string, type: string, requested_by: string, subject_type: ?string, subject_id: ?string}  $request */
     private function finish(object $request, string $status): void
     {
         DB::table('core.approval_requests')->where('id', $request->id)->update([
@@ -351,6 +366,7 @@ class Approvals
         Outbox::record('approval.decided', 1, [
             'request_id' => $request->id, 'request_type' => $request->type,
             'subject_type' => $request->subject_type, 'subject_id' => $request->subject_id, 'status' => $status,
+            'requested_by' => $request->requested_by,
         ]);
     }
 

@@ -40,17 +40,26 @@ class OutboxTest extends CompanyTestCase
         $port = config('services.rabbitmq.port');
         config(['services.rabbitmq.port' => 1]); // nothing listens here
 
-        $request = $this->decide();
+        $asker = $this->member('employee')['user'];
+        $approver = $this->member()['user'];
+        $request = $this->decide($asker, $approver);
 
         $this->assertSame(1, Artisan::call('events:relay'));
-        $this->assertNull($this->in(fn () => DB::table('core.outbox')->sole()->sent_at));
+        $this->assertSame(2, $this->in(fn () => DB::table('core.outbox')->whereNull('sent_at')->count()));
 
         config(['services.rabbitmq.port' => $port]);
         $this->assertSame(0, Artisan::call('events:relay'));
 
-        $this->assertNotNull($this->in(fn () => DB::table('core.outbox')->sole()->sent_at));
-        $id = $this->in(fn () => DB::table('core.outbox')->sole()->id);
-        $this->broker(function (AMQPChannel $channel) use ($id, $request): void {
+        $this->assertSame(0, $this->in(fn () => DB::table('core.outbox')->whereNull('sent_at')->count()));
+        $id = $this->in(fn () => DB::table('core.outbox')->where('type', 'approval.decided')->sole()->id);
+        $this->broker(function (AMQPChannel $channel) use ($id, $request, $asker, $approver): void {
+            $assigned = json_decode((string) $channel->basic_get(Broker::UNROUTED, true)?->getBody(), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame('approval.assigned', $assigned['type']);
+            $this->assertEquals([
+                'request_id' => $request, 'request_type' => 'leave', 'step' => 0, 'user_ids' => [$approver],
+                'requested_by' => $asker, 'escalated' => false,
+            ], $assigned['data']);
+
             $message = $channel->basic_get(Broker::UNROUTED, true);
             $this->assertNotNull($message);
             $this->assertSame($id, $message->get('message_id'));
@@ -63,7 +72,7 @@ class OutboxTest extends CompanyTestCase
             $data = $event['data'];
             ksort($data);
             $this->assertSame([
-                'request_id' => $request, 'request_type' => 'leave', 'status' => 'cancelled',
+                'request_id' => $request, 'request_type' => 'leave', 'requested_by' => $asker, 'status' => 'cancelled',
                 'subject_id' => null, 'subject_type' => null,
             ], $data);
         });
@@ -74,11 +83,8 @@ class OutboxTest extends CompanyTestCase
     }
 
     /** A leave request, cancelled by the person who asked. */
-    private function decide(): string
+    private function decide(string $asker, string $approver): string
     {
-        $asker = $this->member('employee')['user'];
-        $approver = $this->member()['user'];
-
         return (string) $this->in(function () use ($asker, $approver): string {
             DB::table('core.approval_pipelines')->insert([
                 'request_type' => 'leave', 'name' => 'Leave',

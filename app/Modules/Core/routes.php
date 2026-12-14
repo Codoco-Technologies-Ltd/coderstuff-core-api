@@ -18,6 +18,8 @@ use App\Modules\Core\Identity\Http\CredentialController;
 use App\Modules\Core\Identity\Http\RequireMfa;
 use App\Modules\Core\Identity\Http\SameOrigin;
 use App\Modules\Core\Identity\Sessions;
+use App\Modules\Core\Internal\RecipientController;
+use App\Modules\Core\Internal\ServiceToken;
 use App\Modules\Core\Organisation\Http\SettingsController;
 use App\Modules\Core\Organisation\Http\UnitController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('health', [HealthController::class, 'live']);
 Route::get('ready', [HealthController::class, 'ready']);
 Route::get('.well-known/jwks.json', fn (Sessions $sessions) => ['keys' => [$sessions->jwk()]]);
+
+// For our other services only. No company address: the company is named in the signed token.
+Route::post('internal/v1/recipients', RecipientController::class)->middleware(ServiceToken::class.':notification');
 
 Route::prefix('v1')->middleware('tenant')->group(function (): void {
     // No token yet, so a page from another address must be refused here.

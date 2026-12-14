@@ -45,6 +45,7 @@
         "lint": "pint --test",
         "types": "phpstan analyse --no-progress --memory-limit=512M",
         "test": [
+            "Composer\\Config::disableProcessTimeout",
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],
