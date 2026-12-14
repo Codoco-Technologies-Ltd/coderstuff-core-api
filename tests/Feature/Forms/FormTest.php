@@ -82,6 +82,9 @@ class FormTest extends CompanyTestCase
         $this->as($admin, 'GET', $to)->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.answers.at', '2026-12-14T04:00:00Z')->assertJsonPath('data.0.answers.days', 2.5)
             ->assertJsonPath('data.0.submitted_by', $sender['user']);
+        $this->as($admin, 'GET', "{$to}?search=nobody&sort=created_at")->assertJsonCount(0, 'data');
+        $this->as($admin, 'GET', '/forms?kind=open&search=requ&sort=-title')->assertJsonCount(1, 'data');
+        $this->as($admin, 'GET', '/forms?kind=off')->assertJsonCount(0, 'data');
         // Filled in, so it stays; switched off, it takes no more.
         $this->as($admin, 'DELETE', "/forms/{$form}")->assertConflict();
         $this->as($admin, 'PUT', "/forms/{$form}", ['title' => 'Request', 'fields' => self::FIELDS, 'is_active' => false])->assertNoContent();

@@ -4,6 +4,7 @@ namespace App\Modules\Core\Organisation\Http;
 
 use App\Modules\Core\Access\Http\ChangesAccess;
 use App\Modules\Core\Forms\FieldSet;
+use App\Modules\Core\Http\Like;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Organisation\IsoCode;
 use App\Modules\Core\Organisation\Units;
@@ -30,7 +31,7 @@ class UnitController
 
         return new JsonResponse(DB::table($this->table($kind))
             ->when($kind !== 'companies' ? $input['company_id'] ?? null : null, fn (Builder $q, string $id) => $q->where('company_id', $id))
-            ->when($input['search'] ?? null, fn (Builder $q, string $text) => $q->where('name', 'ilike', '%'.addcslashes($text, '%_\\').'%'))
+            ->when($input['search'] ?? null, fn (Builder $q, string $text) => $q->where('name', 'ilike', Like::anywhere($text)))
             ->orderBy('name')->orderBy('id')->paginate(100)
             ->through(fn (object $row): array => $this->read((array) $row)));
     }

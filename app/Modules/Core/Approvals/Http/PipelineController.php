@@ -5,6 +5,7 @@ namespace App\Modules\Core\Approvals\Http;
 use App\Modules\Core\Access\Http\ChangesAccess;
 use App\Modules\Core\Approvals\Approvals;
 use App\Modules\Core\Approvals\Conditions;
+use App\Modules\Core\Http\Like;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -25,16 +26,29 @@ class PipelineController
 
     public function index(Request $request): JsonResponse
     {
-        $type = $request->validate(['request_type' => ['nullable', 'string']])['request_type'] ?? null;
-        $page = DB::table('core.approval_pipelines')->when($type, fn ($query) => $query->where('request_type', $type))
-            ->orderBy('request_type')->orderBy('priority')->orderBy('name')->orderBy('id')->paginate(100);
+        $input = $request->validate([
+            'request_type' => ['nullable', 'string', 'max:60'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', Rule::in(['name', '-name'])],
+        ]);
+        $sort = $input['sort'] ?? null;
+        $page = DB::table('core.approval_pipelines')
+            ->when($input['request_type'] ?? null, fn ($query, string $type) => $query->where('request_type', $type))
+            ->when($input['search'] ?? null, fn ($query, string $text) => $query->where('name', 'ilike', Like::anywhere($text)))
+            // Unasked, in the order they are tried.
+            ->when($sort, fn ($query) => $query->orderBy('name', $sort === '-name' ? 'desc' : 'asc'),
+                fn ($query) => $query->orderBy('request_type')->orderBy('priority')->orderBy('name'))
+            ->orderBy('id')->paginate(50);
+        $page->through(fn (object $pipeline) => $this->read($pipeline));
 
-        return new JsonResponse($page->through(fn (object $pipeline) => $this->read($pipeline)));
+        return new JsonResponse([...$page->toArray(), 'names' => (object) $this->names(array_merge([], ...array_column($page->items(), 'steps')))]);
     }
 
     public function show(string $pipeline): JsonResponse
     {
-        return new JsonResponse($this->read($this->find('core.approval_pipelines', $pipeline)));
+        $found = $this->read($this->find('core.approval_pipelines', $pipeline));
+
+        return new JsonResponse([...$found, 'names' => (object) $this->names($found['steps'])]);
     }
 
     /** "Test a request": which pipeline would take it, and who would be asked if the caller sent it. */
@@ -86,6 +100,24 @@ class PipelineController
 
             return response()->noContent();
         });
+    }
+
+    /**
+     * What the approvers in these steps are called, for someone who may not list people or roles.
+     *
+     * @param  array<mixed>  $steps
+     * @return array<string, string>
+     */
+    private function names(array $steps): array
+    {
+        $ids = [];
+
+        foreach ($steps as $step) {
+            /** @var array{approvers: list<array{id: string}>, escalate_to?: list<array{id: string}>} $step */
+            array_push($ids, ...array_column([...$step['approvers'], ...$step['escalate_to'] ?? []], 'id'));
+        }
+
+        return $this->approvals->names($ids);
     }
 
     /** @return array<string, mixed> */

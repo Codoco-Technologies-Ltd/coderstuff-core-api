@@ -85,6 +85,14 @@ class ApprovalTest extends CompanyTestCase
         $this->as($first['token'], 'GET', '/approvals')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
         $this->as($second['token'], 'GET', '/approvals')->assertJsonCount(0, 'data');
         $this->as($second['token'], 'GET', "/approvals/{$id}")->assertNotFound();
+        $this->as($first['token'], 'GET', '/approvals?search=days&sort=title')->assertJsonPath('data.0.step_name', 'Check')
+            ->assertJsonPath('data.0.step_count', 2)->assertJsonPath('data.0.escalated', false)->assertJsonPath('data.0.for_name', null);
+        $this->as($first['token'], 'GET', '/approvals?search=%25')->assertJsonCount(0, 'data');
+        $this->as($first['token'], 'GET', "/approvals/{$id}")->assertJsonPath('can_answer', true)
+            ->assertJsonPath('steps.1.approvers.0.name', $second['email']);
+        $this->as($asker['token'], 'GET', "/approvals/{$id}")->assertJsonPath('can_answer', false)->assertJsonPath('can_cancel', true);
+        $this->as($this->admin['token'], 'GET', '/pipelines?search=long&sort=-name')->assertJsonCount(1, 'data')
+            ->assertJsonStructure(['names' => [$this->admin['user']]]);
         $this->answer($second, $id)->assertForbidden();
 
         $this->answer($first, $id)->assertNoContent();

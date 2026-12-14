@@ -111,18 +111,9 @@ class Approvals
             }
 
             abort_if($request->status !== 'pending' || $request->current_step !== $step, Problem::response(409, 'not_pending', 'not_pending'));
-            // Own place first, then one lent to them. Nobody answers their own request, not even for someone else.
-            $asked = DB::table('core.approval_assignments')->where('request_id', $requestId)->where('step', $step)
-                ->whereNull('decided_at')->whereIn('user_id', [$actor, ...$this->lenders($actor)])
-                ->orderByRaw('user_id = ? DESC', [$actor])->orderBy('user_id')->first(['user_id', 'escalated']);
-            /** @var object{user_id: string, escalated: bool}|null $asked */
             $steps = $this->steps($request->steps);
-            // Asked when the step started, and still someone it asks: a role taken away takes the answering with it.
-            abort_if(
-                $asked === null || $actor === $request->requested_by
-                    || ! in_array($asked->user_id, $this->eligible($steps[$step], $asked->escalated, $request->requested_by), true),
-                Problem::response(403, 'forbidden', 'forbidden'),
-            );
+            $asked = $this->place($requestId, $step, $steps[$step], $request->requested_by, $actor);
+            abort_if($asked === null, Problem::response(403, 'forbidden', 'forbidden'));
 
             $for = $asked->user_id === $actor ? null : $asked->user_id;
             $this->record($requestId, $step, $action, $actor, $for, $comment);
@@ -147,6 +138,52 @@ class Approvals
                 ? $this->start($requestId, $step + 1, $steps[$step + 1], $request->requested_by)
                 : $this->finish($request, 'approved');
         });
+    }
+
+    /** Whether this person could approve, reject or return it now. */
+    public function mayAnswer(string $requestId, string $actor): bool
+    {
+        /** @var object{status: string, current_step: int, steps: string, requested_by: string}|null $request */
+        $request = DB::table('core.approval_requests')->where('id', $requestId)->first(['status', 'current_step', 'steps', 'requested_by']);
+
+        return $request !== null && $request->status === 'pending' && $this->place(
+            $requestId, $request->current_step, $this->steps($request->steps)[$request->current_step], $request->requested_by, $actor,
+        ) !== null;
+    }
+
+    /**
+     * What these users and roles are called.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    public function names(array $ids): array
+    {
+        return [
+            ...DB::table('core.users')->whereIn('id', $ids)->pluck('name', 'id')->all(),
+            ...DB::table('core.roles')->whereIn('id', $ids)->pluck('name', 'id')->all(),
+        ];
+    }
+
+    /**
+     * The place this person can answer from: their own, then one lent to them. Nobody answers their own request, not
+     * even for someone else, and being asked when the step started is not enough if it no longer asks them.
+     *
+     * @param  Step  $step
+     * @return object{user_id: string, escalated: bool}|null
+     */
+    private function place(string $requestId, int $index, array $step, string $requester, string $actor): ?object
+    {
+        if ($actor === $requester) {
+            return null;
+        }
+
+        /** @var object{user_id: string, escalated: bool}|null $asked */
+        $asked = DB::table('core.approval_assignments')->where('request_id', $requestId)->where('step', $index)
+            ->whereNull('decided_at')->whereIn('user_id', [$actor, ...$this->lenders($actor)])
+            ->orderByRaw('user_id = ? DESC', [$actor])->orderBy('user_id')->first(['user_id', 'escalated']);
+
+        return $asked !== null && in_array($asked->user_id, $this->eligible($step, $asked->escalated, $requester), true) ? $asked : null;
     }
 
     /** Withdrawn by whoever asked, or by an administrator when it is stuck. The caller decides who may. */

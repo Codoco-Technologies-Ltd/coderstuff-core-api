@@ -4,6 +4,7 @@ namespace App\Modules\Core\Forms\Http;
 
 use App\Modules\Core\Access\Http\ChangesAccess;
 use App\Modules\Core\Forms\FieldSet;
+use App\Modules\Core\Http\Like;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Organisation\Units;
 use Closure;
@@ -23,8 +24,22 @@ class FormController
 
     public function index(Request $request): JsonResponse
     {
-        $entity = $request->validate(['entity' => ['nullable', Rule::in(array_keys(Units::TABLES))]])['entity'] ?? null;
-        $page = DB::table('core.forms')->when($entity, fn ($q) => $q->where('entity', $entity))->orderBy('title')->orderBy('id')->paginate(100);
+        $input = $request->validate([
+            'entity' => ['nullable', Rule::in(array_keys(Units::TABLES))],
+            // Forms people can fill in now, custom field sets, or those switched off.
+            'kind' => ['nullable', Rule::in(['open', 'fields', 'off'])],
+            'search' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', Rule::in(['title', '-title'])],
+        ]);
+        $page = DB::table('core.forms')
+            ->when($input['entity'] ?? null, fn ($q, string $entity) => $q->where('entity', $entity))
+            ->when($input['kind'] ?? null, fn ($q, string $kind) => match ($kind) {
+                'open' => $q->whereNull('entity')->where('is_active', true),
+                'fields' => $q->whereNotNull('entity'),
+                default => $q->where('is_active', false),
+            })
+            ->when($input['search'] ?? null, fn ($q, string $text) => $q->where('title', 'ilike', Like::anywhere($text)))
+            ->orderBy('title', ($input['sort'] ?? '') === '-title' ? 'desc' : 'asc')->orderBy('id')->paginate(50);
 
         return new JsonResponse($page->through(fn (object $form) => self::read($form)));
     }

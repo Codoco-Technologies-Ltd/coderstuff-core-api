@@ -5,12 +5,14 @@ namespace App\Modules\Core\Forms\Http;
 use App\Modules\Core\Access\Http\ChangesAccess;
 use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Forms\FieldSet;
+use App\Modules\Core\Http\Like;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Identity\SignedIn;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Filled-in forms. Any member sends one; reading them takes a permission. */
@@ -18,18 +20,30 @@ class SubmissionController
 {
     use ChangesAccess;
 
-    public function index(string $form): JsonResponse
+    public function index(Request $request, string $form): JsonResponse
     {
+        $input = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', Rule::in(['created_at', '-created_at'])],
+        ]);
         $this->find('core.forms', $form);
+        // Ids are made in time order.
         $page = DB::table('core.form_submissions as s')->join('core.users as u', 'u.id', '=', 's.submitted_by')
-            ->where('s.form_id', $form)->orderByDesc('s.id')
+            ->where('s.form_id', $form)
+            ->when($input['search'] ?? null, fn ($q, string $text) => $q->where('u.name', 'ilike', Like::anywhere($text)))
+            ->orderBy('s.id', ($input['sort'] ?? '') === 'created_at' ? 'asc' : 'desc')
             ->select('s.id', 's.answers', 's.submitted_by', 'u.name as submitted_by_name', 's.created_at')->paginate(50);
+        // The names of what was attached, to label the links.
+        $files = DB::table('core.form_submission_files as f')->join('core.files', 'core.files.id', '=', 'f.file_id')
+            ->whereIn('f.submission_id', array_column($page->items(), 'id'))->pluck('core.files.name', 'core.files.id');
 
-        return new JsonResponse($page->through(function (object $row): array {
+        $page->through(function (object $row): array {
             $row = (array) $row;
 
             return [...$row, 'answers' => json_decode((string) $row['answers'], false)];
-        }));
+        });
+
+        return new JsonResponse([...$page->toArray(), 'files' => (object) $files->all()]);
     }
 
     public function store(Request $request, string $form): JsonResponse
