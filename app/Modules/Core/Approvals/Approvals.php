@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Approvals;
 
 use App\Modules\Core\Identity\Http\Problem;
+use App\Modules\Core\Identity\Identity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,8 @@ class Approvals
 {
     /** The entry in a delegation's permissions that lends the right to answer requests. */
     public const DELEGATION = 'approvals';
+
+    public function __construct(private readonly Identity $identity) {}
 
     /**
      * Which way a request would go, and who would be asked, without making one.
@@ -175,6 +178,11 @@ class Approvals
                 $step = $request->current_step;
                 $to = $this->people($this->steps($request->steps)[$step]['escalate_to'] ?? [], $request->requested_by);
 
+                // Nobody to pass it to just now: it stays due, and the next run tries again.
+                if ($to === []) {
+                    return;
+                }
+
                 DB::table('core.approval_assignments')->upsert(
                     array_map(fn (string $user): array => [
                         'request_id' => $request->id, 'step' => $step, 'user_id' => $user, 'escalated' => true, 'decided_at' => null,
@@ -196,11 +204,11 @@ class Approvals
      */
     public function lenders(string $user): array
     {
-        return array_values(DB::table('core.delegations as d')->join('core.users as giver', 'giver.id', '=', 'd.from_user_id')
+        return $this->members(DB::table('core.delegations as d')->join('core.users as giver', 'giver.id', '=', 'd.from_user_id')
             ->where('d.to_user_id', $user)->where('giver.status', 'active')
             ->whereRaw('d.permissions @> ?::jsonb', [json_encode([self::DELEGATION])])
             ->whereNull('d.revoked_at')->where('d.starts_at', '<=', now())->where('d.ends_at', '>', now())
-            ->distinct()->pluck('d.from_user_id')->all());
+            ->distinct()->pluck('giver.account_id', 'd.from_user_id')->all());
     }
 
     /** Whether someone asked, asked for it, or stands in for one asked: who may see a request and speak on it. */
@@ -244,12 +252,25 @@ class Approvals
     {
         $named = fn (string $type): array => array_column(array_filter($approvers, fn (array $who): bool => $who['type'] === $type), 'id');
 
-        return array_values(DB::table('core.users')->where('status', 'active')->where('id', '!=', $requester)
+        return $this->members(DB::table('core.users')->where('status', 'active')->where('id', '!=', $requester)
             ->where(fn (Builder $query) => $query->whereIn('id', $named('user'))->orWhereExists(
                 fn (Builder $held) => $held->from('core.role_assignments')->whereColumn('core.role_assignments.user_id', 'core.users.id')
                     ->whereIn('role_id', $named('role'))->where('units', '[]')
                     ->where(fn (Builder $current) => $current->whereNull('expires_at')->orWhere('expires_at', '>', now())),
-            ))->pluck('id')->all());
+            ))->pluck('account_id', 'id')->all());
+    }
+
+    /**
+     * Someone whose company account is off answers nothing and lends nothing. That is recorded centrally.
+     *
+     * @param  array<string, string>  $accounts  user id => account id
+     * @return list<string> the user ids still members
+     */
+    private function members(array $accounts): array
+    {
+        $current = $this->identity->members()->whereIn('memberships.account_id', array_values($accounts))->pluck('memberships.account_id')->all();
+
+        return array_keys(array_intersect($accounts, $current));
     }
 
     /** @param  Step  $step */

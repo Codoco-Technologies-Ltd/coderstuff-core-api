@@ -170,6 +170,12 @@ class ApprovalTest extends CompanyTestCase
         $this->as($boss['token'], 'POST', '/delegations', [...$loan, 'to_user_id' => $asker['user']])->assertCreated();
         $this->answer($asker, $id)->assertForbidden();
 
+        // A lender whose company account is off lends nothing.
+        $membership = DB::table('memberships')->where('login_email', $boss['email']);
+        (clone $membership)->update(['status' => 'suspended']);
+        $this->answer($deputy, $id)->assertForbidden();
+        (clone $membership)->update(['status' => 'active']);
+
         $this->as($deputy['token'], 'GET', '/approvals')->assertJsonCount(1, 'data');
         $this->as($deputy['token'], 'GET', "/approvals/{$id}")->assertOk();
         $old = $this->submit($asker);
