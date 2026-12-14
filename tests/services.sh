@@ -1,5 +1,6 @@
 #!/bin/sh
-# Starts the Cerbos the tests talk to, holding the app's policies and the test-only ones. CI runs this before the tests.
+# Starts the Cerbos and RabbitMQ the tests talk to; Cerbos holds the app's policies and the test-only ones. CI runs this
+# before the tests.
 # Also runs the policies' own tests. NETWORK joins it to a Docker network, for tests that run in a container.
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,9 +23,23 @@ docker create --name "$name" --network "${NETWORK:-bridge}" -p 127.0.0.1:3593:35
 load "$name"
 docker start "$name" >/dev/null
 
-for _ in $(seq 30); do
-    docker exec "$name" /cerbos healthcheck >/dev/null 2>&1 && exit 0
-    sleep 1
-done
-docker logs "$name"
-exit 1
+broker=core-api-test-rabbitmq
+docker rm -f "$broker" >/dev/null 2>&1 || true
+docker run -d --name "$broker" --network "${NETWORK:-bridge}" -p 127.0.0.1:5673:5672 \
+    -e RABBITMQ_DEFAULT_USER=coderstuff -e RABBITMQ_DEFAULT_PASS=localdev rabbitmq:4.4.1-alpine >/dev/null
+
+# wait_for <container> <check...>
+wait_for() {
+    container=$1
+    shift
+    for _ in $(seq 60); do
+        docker exec "$container" "$@" >/dev/null 2>&1 && return 0
+        sleep 1
+    done
+    docker logs "$container"
+    exit 1
+}
+
+wait_for "$name" /cerbos healthcheck
+# A port check: rabbitmqctl run this early writes a cookie the broker then cannot read.
+wait_for "$broker" nc -z 127.0.0.1 5672

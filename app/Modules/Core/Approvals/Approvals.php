@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Approvals;
 
+use App\Modules\Core\Events\Outbox;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Identity\Identity;
 use Illuminate\Database\Query\Builder;
@@ -347,6 +348,10 @@ class Approvals
             'status' => $status, 'escalate_at' => null, 'decided_at' => now(), 'updated_at' => now(),
         ]);
         event(new ApprovalDecided($request->id, $request->type, $request->subject_type, $request->subject_id, $status));
+        Outbox::record('approval.decided', 1, [
+            'request_id' => $request->id, 'request_type' => $request->type,
+            'subject_type' => $request->subject_type, 'subject_id' => $request->subject_id, 'status' => $status,
+        ]);
     }
 
     /**

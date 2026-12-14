@@ -15,6 +15,8 @@ services:
       DB_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: localdev
       MAIL_HOST: mailpit # read it at http://mail.localhost:8088
       MAIL_PORT: 1025
       FILES_DRIVER: s3

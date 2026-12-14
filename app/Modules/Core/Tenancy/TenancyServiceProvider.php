@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Tenancy;
 
 use App\Modules\Core\Approvals\EscalateApprovalsCommand;
+use App\Modules\Core\Events\RelayEventsCommand;
 use App\Modules\Core\Provisioning\CreateTenantCommand;
 use App\Modules\Core\Provisioning\ProvisionTenantCommand;
 use Illuminate\Queue\Events\JobAttempted;
@@ -23,7 +24,7 @@ class TenancyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->commands([CreateTenantCommand::class, ProvisionTenantCommand::class, MigrateTenantsCommand::class, EscalateApprovalsCommand::class]);
+        $this->commands([CreateTenantCommand::class, ProvisionTenantCommand::class, MigrateTenantsCommand::class, EscalateApprovalsCommand::class, RelayEventsCommand::class]);
 
         // Laravel has restored the sender's context from the job by now: the framework listens first.
         Event::listen(function (JobProcessing $event): void {
