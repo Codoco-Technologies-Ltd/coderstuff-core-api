@@ -2,7 +2,7 @@
 # Reached at http://api.localhost:8088 through Traefik. Local development only.
 name: coderstuff-core-api
 services:
-  core-api:
+  core-api: &api
     build: { context: ., target: app }
     container_name: core-api
     security_opt: ["no-new-privileges:true"]
@@ -34,5 +34,11 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_EXPORTER_OTLP_TIMEOUT: 2000 # never hold a request up for telemetry
     networks: [stack]
+  # Timed work, such as passing on approvals nobody answered.
+  scheduler:
+    <<: *api
+    container_name: core-api-scheduler
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck: { disable: true }
 networks:
   stack: { external: true, name: coderstuff_default }

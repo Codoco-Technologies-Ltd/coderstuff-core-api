@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Tenancy;
 
 use Closure;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
@@ -115,6 +116,19 @@ class Tenancy
         } finally {
             $previous === null ? $this->end() : $this->initialize($previous);
         }
+    }
+
+    /**
+     * The companies that are set up. The address is made last: until then provisioning still works on the database.
+     *
+     * @return Collection<int, object{id: string, slug: string}>
+     */
+    public function provisioned(): Collection
+    {
+        /** @var Collection<int, object{id: string, slug: string}> */
+        return DB::table('tenants')->whereIn('state', self::WORKABLE_STATES)
+            ->whereExists(fn ($query) => $query->from('domains')->whereColumn('domains.tenant_id', 'tenants.id'))
+            ->orderBy('slug')->get(['id', 'slug']);
     }
 
     /** Separate cache keys and file paths. Raw `Redis::` calls are not covered: use the cache. */

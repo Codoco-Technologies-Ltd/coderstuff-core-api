@@ -8,7 +8,6 @@ use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
-use stdClass;
 use Throwable;
 
 /**
@@ -26,12 +25,8 @@ class MigrateTenantsCommand extends Command implements Isolatable
         $rows = [];
         $failed = 0;
 
-        // Provisioned ones only: the address is made last, and until then provisioning migrates the database itself.
-        $tenants = DB::table('tenants')->whereIn('state', Tenancy::WORKABLE_STATES)
-            ->whereExists(fn ($query) => $query->from('domains')->whereColumn('domains.tenant_id', 'tenants.id'))
-            ->orderBy('slug')->get(['id', 'slug']);
+        $tenants = $tenancy->provisioned();
 
-        /** @var stdClass $tenant */
         foreach ($tenants as $tenant) {
             try {
                 $done = $tenancy->run($tenant->id, fn (): int => $this->migrate());

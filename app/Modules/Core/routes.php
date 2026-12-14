@@ -5,6 +5,8 @@ use App\Modules\Core\Access\Http\DelegationController;
 use App\Modules\Core\Access\Http\RequirePermission;
 use App\Modules\Core\Access\Http\RoleController;
 use App\Modules\Core\Access\Http\UserController;
+use App\Modules\Core\Approvals\Http\PipelineController;
+use App\Modules\Core\Approvals\Http\RequestController;
 use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Forms\Http\FormController;
@@ -68,6 +70,19 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::post('files', [FileController::class, 'store'])->middleware('throttle:30,1');
             Route::get('files/{file}/link', [FileController::class, 'link']);
             Route::delete('files/{file}', [FileController::class, 'destroy']);
+
+            // Open to every member: being asked, or having asked, is what counts.
+            Route::get('approvals', [RequestController::class, 'index']);
+            Route::get('approvals/{approval}', [RequestController::class, 'show']);
+            Route::post('approvals/{approval}/actions', [RequestController::class, 'act']);
+            Route::post('approvals/{approval}/cancel', [RequestController::class, 'cancel']);
+
+            Route::get('pipelines', [PipelineController::class, 'index'])->middleware($may('core.pipeline.view'));
+            Route::post('pipelines/test', [PipelineController::class, 'test'])->middleware($may('core.pipeline.view'));
+            Route::get('pipelines/{pipeline}', [PipelineController::class, 'show'])->middleware($may('core.pipeline.view'));
+            Route::post('pipelines', [PipelineController::class, 'store'])->middleware($may('core.pipeline.create'));
+            Route::put('pipelines/{pipeline}', [PipelineController::class, 'update'])->middleware($may('core.pipeline.update'));
+            Route::delete('pipelines/{pipeline}', [PipelineController::class, 'destroy'])->middleware($may('core.pipeline.delete'));
 
             // Every member reads the definitions and sends forms; the rest takes a permission.
             Route::get('forms', [FormController::class, 'index']);

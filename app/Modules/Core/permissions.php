@@ -22,6 +22,12 @@ return [
     'core.form.update' => ['description' => 'Change forms and custom fields', 'roles' => $admin],
     'core.form.delete' => ['description' => 'Remove forms and custom fields', 'roles' => $admin],
     'core.submission.view' => ['description' => 'Read filled-in forms and their files', 'roles' => $admin + ['hr' => 'tenant']],
+    'core.pipeline.view' => ['description' => 'See approval pipelines and test where a request goes', 'roles' => $admin + ['hr' => 'tenant']],
+    'core.pipeline.create' => ['description' => 'Add approval pipelines', 'roles' => $admin],
+    'core.pipeline.update' => ['description' => 'Change approval pipelines', 'roles' => $admin],
+    'core.pipeline.delete' => ['description' => 'Remove approval pipelines', 'roles' => $admin],
+    'core.approval.view' => ['description' => "See everyone's approval requests", 'roles' => $admin],
+    'core.approval.cancel' => ['description' => "Cancel another person's approval request", 'roles' => $admin],
     'core.settings.update' => ['description' => 'Change language, time zone, currency and calendar settings', 'roles' => $admin],
     // Anyone lends and ends their own; these cover everyone's.
     'core.delegation.view' => ['description' => 'See who is acting for whom', 'roles' => $admin],

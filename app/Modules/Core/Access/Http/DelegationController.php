@@ -4,6 +4,7 @@ namespace App\Modules\Core\Access\Http;
 
 use App\Modules\Core\Access\Grants;
 use App\Modules\Core\Access\PermissionRegistry;
+use App\Modules\Core\Approvals\Approvals;
 use App\Modules\Core\Identity\Http\Problem;
 use App\Modules\Core\Identity\SignedIn;
 use Illuminate\Http\JsonResponse;
@@ -78,7 +79,8 @@ class DelegationController
             $held = $this->grants->direct($user->accountId, $user->isOwner);
             $declared = $this->registry->all();
 
-            foreach ($permissions as $permission) {
+            // Answering approval requests comes from being asked, not from a permission, so anyone may lend it.
+            foreach (array_diff($permissions, [Approvals::DELEGATION]) as $permission) {
                 // Only what is held directly, about others, and may be lent at all.
                 $lendable = isset($declared[$permission]) && Grants::lendable($permission, $declared[$permission])
                     && array_any($held[$permission] ?? [], fn (array $grant): bool => $grant['scope'] !== 'self');
