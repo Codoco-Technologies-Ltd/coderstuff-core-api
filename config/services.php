@@ -28,6 +28,21 @@ return [
         'vhost' => env('RABBITMQ_VHOST', '/'),
     ],
 
+    // Payment gateways, sandbox until the live address is set. Keys come from the gateway's merchant panel, never from git.
+    'sslcommerz' => [
+        'store_id' => env('SSLCOMMERZ_STORE_ID'),
+        'store_password' => env('SSLCOMMERZ_STORE_PASSWORD'),
+        'base' => env('SSLCOMMERZ_BASE', 'https://sandbox.sslcommerz.com'),
+    ],
+
+    'bkash' => [
+        'app_key' => env('BKASH_APP_KEY'),
+        'app_secret' => env('BKASH_APP_SECRET'),
+        'username' => env('BKASH_USERNAME'),
+        'password' => env('BKASH_PASSWORD'),
+        'base' => env('BKASH_BASE', 'https://tokenized.sandbox.bka.sh/v1.2.0-beta/tokenized/checkout'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

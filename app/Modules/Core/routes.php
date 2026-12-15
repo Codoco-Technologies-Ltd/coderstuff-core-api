@@ -10,6 +10,8 @@ use App\Modules\Core\Approvals\Http\RequestController;
 use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Billing\Http\Entitled;
 use App\Modules\Core\Billing\Http\EntitlementController;
+use App\Modules\Core\Billing\Http\PaymentCallbackController;
+use App\Modules\Core\Billing\Http\PaymentController;
 use App\Modules\Core\Billing\Http\WritableCompany;
 use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Forms\Http\FormController;
@@ -35,6 +37,12 @@ Route::get('.well-known/jwks.json', fn (Sessions $sessions) => ['keys' => [$sess
 // For our other services only. No company address: the company is named in the signed token.
 Route::post('internal/v1/recipients', RecipientController::class)->middleware(ServiceToken::class.':notification');
 
+// For the payment gateways: no company address and no token. Each call is checked with the gateway itself.
+Route::middleware('throttle:60,1')->group(function (): void {
+    Route::match(['get', 'post'], 'payments/{gateway}/return', [PaymentCallbackController::class, 'back'])->where('gateway', 'sslcommerz|bkash')->name('payments.return');
+    Route::post('webhooks/payments/{gateway}', [PaymentCallbackController::class, 'notify'])->where('gateway', 'sslcommerz|bkash')->name('payments.webhook');
+});
+
 Route::prefix('v1')->middleware('tenant')->group(function (): void {
     // No token yet, so a page from another address must be refused here.
     Route::middleware(SameOrigin::class)->group(function (): void {
@@ -58,6 +66,8 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
         Route::get('me', [AccountController::class, 'me']);
         Route::post('me/mfa', [AccountController::class, 'startMfa']);
         Route::post('me/mfa/confirm', [AccountController::class, 'confirmMfa']);
+        // Not read-only: a suspended company pays here to get going again.
+        Route::post('billing/invoices/{invoice}/pay', [PaymentController::class, 'store'])->whereUuid('invoice')->middleware([RequireMfa::class, 'throttle:10,1']);
 
         // Everything else goes here.
         Route::middleware([RequireMfa::class, WritableCompany::class])->group(function (): void {

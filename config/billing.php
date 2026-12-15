@@ -1,5 +1,8 @@
 <?php
 
+use App\Modules\Core\Billing\Payments\Bkash;
+use App\Modules\Core\Billing\Payments\SslCommerz;
+
 return [
     // The next period's invoice is issued this many days before the period ends.
     'invoice_lead_days' => 7,
@@ -13,6 +16,12 @@ return [
 
     // Suspended this long without payment: the company is cancelled.
     'suspended_days' => 30,
+
+    // Where money can be taken. A gateway works once its keys are set (config/services.php).
+    'gateways' => [
+        'sslcommerz' => SslCommerz::class,
+        'bkash' => Bkash::class,
+    ],
 
     // Reminders to the owners, in days after the due date.
     'dunning_days' => [0, 3, 7, 14],
