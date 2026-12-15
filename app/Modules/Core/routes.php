@@ -10,6 +10,7 @@ use App\Modules\Core\Approvals\Http\RequestController;
 use App\Modules\Core\Audit\Http\AuditController;
 use App\Modules\Core\Billing\Http\Entitled;
 use App\Modules\Core\Billing\Http\EntitlementController;
+use App\Modules\Core\Billing\Http\WritableCompany;
 use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Forms\Http\FormController;
 use App\Modules\Core\Forms\Http\SubmissionController;
@@ -59,7 +60,7 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
         Route::post('me/mfa/confirm', [AccountController::class, 'confirmMfa']);
 
         // Everything else goes here.
-        Route::middleware(RequireMfa::class)->group(function (): void {
+        Route::middleware([RequireMfa::class, WritableCompany::class])->group(function (): void {
             Route::delete('me/mfa', [AccountController::class, 'removeMfa']);
             Route::get('me/companies', [AccountController::class, 'companies']);
             Route::get('me/sessions', [AccountController::class, 'sessions']);

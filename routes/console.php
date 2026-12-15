@@ -9,5 +9,6 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('approvals:escalate')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('billing:run')->hourly()->withoutOverlapping(30);
 // In the background, so a broker that is slow to answer does not delay other timed work.
 Schedule::command('events:relay')->everyTenSeconds()->withoutOverlapping(1)->runInBackground();

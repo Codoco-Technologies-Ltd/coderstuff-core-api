@@ -23,6 +23,7 @@ return [
     'bad_link' => 'This link is not valid any more.',
     'current_password' => 'The password is not right.',
     'mfa_on' => 'Two-step sign-in is already on.',
+    'suspended' => 'This company is suspended: it can be read but not changed. Pay the open invoice to continue.',
     'not_entitled' => 'Your plan does not include this.',
     'limit_reached' => 'Your plan limit is reached. Upgrade or free some space.',
     'mfa_required' => 'Set up two-step sign-in first.',
