@@ -8,6 +8,8 @@ use App\Modules\Core\Access\Http\UserController;
 use App\Modules\Core\Approvals\Http\PipelineController;
 use App\Modules\Core\Approvals\Http\RequestController;
 use App\Modules\Core\Audit\Http\AuditController;
+use App\Modules\Core\Billing\Http\Entitled;
+use App\Modules\Core\Billing\Http\EntitlementController;
 use App\Modules\Core\Files\Http\FileController;
 use App\Modules\Core\Forms\Http\FormController;
 use App\Modules\Core\Forms\Http\SubmissionController;
@@ -67,6 +69,8 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
 
             $may = fn (string $permission): string => RequirePermission::class.":{$permission}";
             Route::get('me/permissions', [UserController::class, 'mine']);
+            // Open to every member: screens hide what the plan does not include.
+            Route::get('entitlements', EntitlementController::class);
             // Open to every member: each lends only what they hold.
             Route::get('delegations', [DelegationController::class, 'index']);
             Route::post('delegations', [DelegationController::class, 'store']);
@@ -89,16 +93,19 @@ Route::prefix('v1')->middleware('tenant')->group(function (): void {
             Route::put('pipelines/{pipeline}', [PipelineController::class, 'update'])->middleware($may('core.pipeline.update'));
             Route::delete('pipelines/{pipeline}', [PipelineController::class, 'destroy'])->middleware($may('core.pipeline.delete'));
 
-            // Every member reads the definitions and sends forms; the rest takes a permission.
-            Route::get('forms', [FormController::class, 'index']);
-            Route::get('forms/{form}', [FormController::class, 'show']);
-            Route::post('forms', [FormController::class, 'store'])->middleware($may('core.form.create'));
-            Route::put('forms/{form}', [FormController::class, 'update'])->middleware($may('core.form.update'));
-            Route::delete('forms/{form}', [FormController::class, 'destroy'])->middleware($may('core.form.delete'));
-            Route::post('forms/{form}/submissions', [SubmissionController::class, 'store'])->middleware('throttle:30,1,forms');
-            Route::get('forms/{form}/submissions', [SubmissionController::class, 'index'])->middleware($may('core.submission.view'));
-            Route::get('forms/{form}/submissions/{submission}/files/{file}/link', [SubmissionController::class, 'file'])
-                ->middleware($may('core.submission.view'));
+            // Only where the plan includes forms.
+            Route::middleware(Entitled::class.':forms')->group(function () use ($may): void {
+                // Every member reads the definitions and sends forms; the rest takes a permission.
+                Route::get('forms', [FormController::class, 'index']);
+                Route::get('forms/{form}', [FormController::class, 'show']);
+                Route::post('forms', [FormController::class, 'store'])->middleware($may('core.form.create'));
+                Route::put('forms/{form}', [FormController::class, 'update'])->middleware($may('core.form.update'));
+                Route::delete('forms/{form}', [FormController::class, 'destroy'])->middleware($may('core.form.delete'));
+                Route::post('forms/{form}/submissions', [SubmissionController::class, 'store'])->middleware('throttle:30,1,forms');
+                Route::get('forms/{form}/submissions', [SubmissionController::class, 'index'])->middleware($may('core.submission.view'));
+                Route::get('forms/{form}/submissions/{submission}/files/{file}/link', [SubmissionController::class, 'file'])
+                    ->middleware($may('core.submission.view'));
+            });
 
             // Every screen needs these to show dates and money.
             Route::get('settings', [SettingsController::class, 'show']);

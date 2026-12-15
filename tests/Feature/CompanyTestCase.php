@@ -49,6 +49,7 @@ abstract class CompanyTestCase extends TestCase
         $tenant = (string) DB::table('tenants')->insertGetId([
             'slug' => $slug, 'name' => $slug, 'state' => 'active',
             'country_code' => 'BD', 'currency_code' => 'BDT', 'timezone' => 'Asia/Dhaka', 'locale' => 'en',
+            'plan_id' => DB::table('plans')->where('code', 'standard')->value('id'),
         ]);
         $account = $this->account("owner@{$slug}.test", $tenant, true);
         ProvisionTenant::dispatchSync($tenant);

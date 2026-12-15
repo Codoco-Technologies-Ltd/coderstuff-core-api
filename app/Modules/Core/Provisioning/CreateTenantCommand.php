@@ -15,7 +15,7 @@ class CreateTenantCommand extends Command
     private const RESERVED_SLUGS = ['www', 'api', 'app', 'admin', 'console', 'grafana', 'mail', 'status'];
 
     protected $signature = 'tenant:create {slug} {name} {email : Owner email} {--owner= : Owner name}
-        {--country=BD} {--currency=BDT} {--timezone=Asia/Dhaka} {--locale=en}';
+        {--country=BD} {--currency=BDT} {--timezone=Asia/Dhaka} {--locale=en} {--plan=standard : Plan code}';
 
     protected $description = 'Create an approved company with its owner, then provision it';
 
@@ -31,6 +31,7 @@ class CreateTenantCommand extends Command
             'currency' => ['required', 'regex:/^[A-Z]{3}$/'],
             'timezone' => ['required', 'timezone:all'],
             'locale' => ['required', 'max:16'],
+            'plan' => ['required', 'exists:plans,code'],
         ]);
 
         if ($validator->fails()) {
@@ -49,6 +50,7 @@ class CreateTenantCommand extends Command
                 'slug' => $input['slug'], 'name' => $input['name'], 'state' => 'trial',
                 'country_code' => $input['country'], 'currency_code' => $input['currency'],
                 'timezone' => $input['timezone'], 'locale' => $input['locale'],
+                'plan_id' => DB::table('plans')->where('code', $input['plan'])->value('id'),
             ]);
             DB::table('tenant_state_changes')->insert([
                 'tenant_id' => $tenantId, 'to_state' => 'trial', 'actor_type' => 'system', 'reason' => 'Created by command.',

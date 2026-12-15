@@ -3,6 +3,8 @@
 namespace App\Modules\Core\Files\Http;
 
 use App\Modules\Core\Access\Http\ChangesAccess;
+use App\Modules\Core\Billing\Entitlements;
+use App\Modules\Core\Billing\LimitReached;
 use App\Modules\Core\Files\FileType;
 use App\Modules\Core\Files\Scanner;
 use App\Modules\Core\Identity\Http\Problem;
@@ -29,7 +31,7 @@ class FileController
 {
     use ChangesAccess;
 
-    public function __construct(private readonly Scanner $scanner, private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Scanner $scanner, private readonly Tenancy $tenancy, private readonly Entitlements $entitlements) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -74,10 +76,25 @@ class FileController
             throw new RuntimeException('The file could not be stored.');
         }
 
-        DB::transaction(function () use ($data): void {
-            DB::table('core.files')->insert($data);
-            $this->audit('file.created', $data['id'], after: ['name' => $data['name'], 'size' => $data['size']]);
-        });
+        try {
+            DB::transaction(function () use ($data): void {
+                // One at a time, so two uploads cannot both take the last of the space.
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['files.storage']);
+                $used = (int) DB::table('core.files')->sum('size');
+
+                if (! $this->entitlements->fits('storage_mb', (int) ceil(($used + $data['size']) / 1_048_576))) {
+                    throw new LimitReached('storage_mb');
+                }
+
+                DB::table('core.files')->insert($data);
+                $this->audit('file.created', $data['id'], after: ['name' => $data['name'], 'size' => $data['size']]);
+            });
+        } catch (LimitReached) {
+            Storage::disk('files')->delete("files/{$data['id']}");
+            $this->audit('file.refused', (string) $user, after: ['name' => $data['name'], 'reason' => 'storage_limit']);
+
+            return Problem::response(403, 'limit_reached', 'limit_reached');
+        }
 
         return new JsonResponse(array_intersect_key($data, array_flip(['id', 'name', 'mime', 'size'])), 201);
     }

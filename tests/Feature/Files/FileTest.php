@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Files;
 
+use App\Modules\Core\Billing\Entitlements;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -110,6 +111,26 @@ class FileTest extends CompanyTestCase
         $this->upload($token, 'long.txt', str_repeat('a ', 600))->assertJsonValidationErrorFor('file');
         $this->app['auth']->forgetGuards();
         $this->postJson('https://acme.example.test/v1/files')->assertUnauthorized();
+    }
+
+    public function test_the_plan_limit_on_storage_is_kept_and_an_add_on_raises_it(): void
+    {
+        $token = $this->member()['token'];
+        $entitlements = app(Entitlements::class);
+        $plan = (string) DB::table('plans')->insertGetId(['code' => 'tiny', 'name' => 'tiny']);
+        DB::table('plan_entitlements')->insert(['plan_id' => $plan, 'key' => 'storage_mb', 'kind' => 'limit', 'value' => 1]);
+        $entitlements->assignPlan($this->acme, $plan);
+        $big = str_repeat('a ', 300_000);
+
+        $this->upload($token, 'one.txt', $big)->assertCreated();
+        $this->upload($token, 'two.txt', $big)->assertForbidden()->assertJsonPath('code', 'limit_reached');
+        $this->assertSame(1, $this->in(fn () => DB::table('core.audit_log')->where('action', 'file.refused')->count()));
+        $this->assertSame(1, $this->in(fn () => DB::table('core.files')->count()));
+        $this->assertCount(1, File::allFiles("{$this->root}/tenants/{$this->acme}/files"));
+
+        $addOn = (string) DB::table('add_ons')->insertGetId(['code' => 'space', 'name' => 'space', 'key' => 'storage_mb', 'kind' => 'limit', 'amount' => 5]);
+        $entitlements->setAddOn($this->acme, $addOn, 1);
+        $this->upload($token, 'two.txt', $big)->assertCreated();
     }
 
     public function test_word_and_excel_files_are_known_however_their_parts_are_ordered(): void
