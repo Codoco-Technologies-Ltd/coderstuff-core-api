@@ -385,4 +385,28 @@ class SubscriptionTest extends CompanyTestCase
         $this->assertSame('active', $this->state());
         $this->assertSame(0, DB::table('invoices')->where('status', 'open')->count());
     }
+
+    public function test_no_plan_change_once_the_next_period_is_invoiced_even_if_it_is_paid(): void
+    {
+        $this->start();
+        $this->at('2026-12-26 00:00:00');
+        $this->billing()->evaluate($this->acme);
+        $renewal = (string) DB::table('invoices')->where('status', 'open')->value('id');
+        $this->billing()->recordPayment($renewal);
+
+        // Paid at 1000.00 for the next period: an upgrade now would start it at the old price on the dearer plan.
+        foreach ([$this->pro, (string) DB::table('plans')->where('code', 'lite')->value('id'), $this->standard] as $plan) {
+            try {
+                $this->billing()->changePlan($this->acme, $plan);
+                $this->fail('A change was accepted after the next period was invoiced.');
+            } catch (BillingException $e) {
+                $this->assertSame('next_period_billed', $e->getMessage());
+            }
+        }
+
+        // After the new period starts, it can be done.
+        $this->at('2027-01-01 00:00:00');
+        $this->billing()->evaluate($this->acme);
+        $this->assertNotNull($this->billing()->changePlan($this->acme, $this->pro));
+    }
 }

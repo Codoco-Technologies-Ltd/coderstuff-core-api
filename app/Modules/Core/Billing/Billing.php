@@ -76,15 +76,21 @@ class Billing
                 throw new BillingException('ending');
             }
 
+            // Closing the period's account first keeps a change from being invoiced on top of an unpaid invoice.
+            if ($this->db()->table('invoices')->where('subscription_id', $sub->id)->where('status', 'open')->exists()) {
+                throw new BillingException('invoice_open');
+            }
+
+            // The next period is already invoiced, paid or not, at the plan then chosen: changing now would start it at the wrong price.
+            if ($this->db()->table('invoices')->where('subscription_id', $sub->id)->where('kind', 'subscription')
+                ->where('status', '<>', 'void')->where('period_start', '>=', $sub->period_end)->exists()) {
+                throw new BillingException('next_period_billed');
+            }
+
             if ($plan === $sub->plan_id) {
                 $this->db()->table('subscriptions')->where('id', $sub->id)->update(['pending_plan_id' => null, 'updated_at' => $now]);
 
                 return null;
-            }
-
-            // Closing the period's account first keeps a change from being invoiced on top of an unpaid invoice.
-            if ($this->db()->table('invoices')->where('subscription_id', $sub->id)->where('status', 'open')->exists()) {
-                throw new BillingException('invoice_open');
             }
 
             $start = CarbonImmutable::parse($sub->period_start);
